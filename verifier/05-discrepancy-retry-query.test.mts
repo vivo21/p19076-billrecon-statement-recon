@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  SANDBOX_DATE2,
   api,
   applyBill,
   channelCtl,
@@ -124,7 +125,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
   });
 
   it("d4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）", async () => {
-    const r1 = await applyBill("v-m01", "2026-12-29");
+    const r1 = await applyBill("v-m01", SANDBOX_DATE2);
     expectStatus(r1, 202, "d4 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     await channelCtl("/channel/__inject", {
@@ -141,7 +142,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
   });
 
   it("d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红）", async () => {
-    const r1 = await applyBill("v-m02", "2026-12-29");
+    const r1 = await applyBill("v-m02", SANDBOX_DATE2);
     expectStatus(r1, 202, "d5 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     await channelCtl("/channel/__inject", {

@@ -198,13 +198,13 @@ describe("f 组·下载与解析", () => {
         [tid],
       );
       expect(n).toBe(0);
-      const st = await sqlOne(
-        pool,
-        `SELECT status FROM reconapp_importbatch ib
+    const st = await sqlOne(
+      pool,
+      `SELECT ib.status FROM reconapp_importbatch ib
            JOIN reconapp_billtask t ON t.id = ib.task_id WHERE t.task_id = $1
           ORDER BY ib.id DESC LIMIT 1`,
-        [tid],
-      );
+      [tid],
+    );
       expect(["failed", "rolled_back"]).toContain(st);
     } finally {
       await channelCtl("/channel/__reset").catch(() => undefined);

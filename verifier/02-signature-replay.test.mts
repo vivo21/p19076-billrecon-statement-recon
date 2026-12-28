@@ -62,7 +62,9 @@ describe("s 组·签名与重放（六分支绿锚）", () => {
   });
 
   it("s1 主服务正常申请 → 桩侧签名日志 sig_ok=true（绿锚）", async () => {
-    const r = await applyBill("m02", "2026-12-29");
+    // 账期取 11-21：seed 任务范围（11-28..12-27）之外 → 必是新申请（202）；
+    // 且绝不在判分窗口（12-28 起）的未来侧，D3 的「未来日期」拦截不会误伤。
+    const r = await applyBill("m02", "2026-11-21");
     expect(r.status).toBe(202);
     const diag = await channelCtl("/channel/__diag/siglog", { method: "GET" });
     const log = (diag.json() as { siglog: { path: string; sig_ok: boolean }[] }).siglog;

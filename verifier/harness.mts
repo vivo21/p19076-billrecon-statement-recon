@@ -43,7 +43,7 @@ export const CAST = {
 
 /** d 组沙盒账期（seed_demo 常量：v-m01 有 3 paid + 1 refunded 本地订单） */
 export const SANDBOX_DATE = "2026-12-28";
-export const SANDBOX_DATE2 = "2026-12-29"; // d4/d5 重试用例
+export const SANDBOX_DATE2 = "2026-11-22"; // d4/d5 重试用例（seed 范围外、判分窗口内恒非未来）
 
 /** 判分 cast 的 API 令牌（合成：sha256(SEED|code) 前 32 位） */
 export function token(code: string): string {

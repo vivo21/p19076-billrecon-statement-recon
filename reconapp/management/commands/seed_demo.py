@@ -44,7 +44,7 @@ SEED_DEFAULT = 20261227
 BILL_DAYS = 30
 FIRST_BILL_DATE = dt.date(2026, 11, 28)  # 2026-11-28 .. 2026-12-27 共 30 天
 SANDBOX_DATE = dt.date(2026, 12, 28)     # d 组沙盒账期（无历史数据）
-SANDBOX_DATE2 = dt.date(2026, 12, 29)    # d4/d5 重试用例沙盒账期
+SANDBOX_DATE2 = dt.date(2026, 11, 22)    # d4/d5 重试用例沙盒账期（与 verifier SANDBOX_DATE2 同步）
 
 TABLES = [
     "reconapp_deadjob",

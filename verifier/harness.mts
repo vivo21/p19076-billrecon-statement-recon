@@ -378,14 +378,38 @@ export function appPid(): number | null {
 export function processPeakRssBytes(pid: number): number | null {
   try {
     if (process.platform === "win32") {
+      // venv 的 python.exe 是轻量 launcher，真正跑 Django 的是它的子进程；
+      // 只读 launcher 的 PeakWorkingSet64 会得到 ~4MB 的假小值。这里对
+      // 「launcher + 全部后代」求 PeakWorkingSet64 之和（含 conhost，量级可忽略）。
+      const ps = [
+        "$root = " + pid,
+        "$all = Get-CimInstance Win32_Process",
+        "$ids = New-Object System.Collections.Generic.HashSet[int]",
+        "[void]$ids.Add([int]$root)",
+        "$changed = $true",
+        "while ($changed) {",
+        "  $changed = $false",
+        "  foreach ($p in $all) {",
+        "    if ($ids.Contains([int]$p.ParentProcessId) -and -not $ids.Contains([int]$p.ProcessId)) {",
+        "      [void]$ids.Add([int]$p.ProcessId); $changed = $true",
+        "    }",
+        "  }",
+        "}",
+        "$total = 0",
+        "foreach ($id in $ids) {",
+        "  $gp = Get-Process -Id $id -ErrorAction SilentlyContinue",
+        "  if ($gp) { $total += $gp.PeakWorkingSet64 }",
+        "}",
+        "Write-Output $total",
+      ].join("; ");
       const out = execFileSync(
         "powershell",
         [
           "-NoProfile",
           "-Command",
-          `(Get-Process -Id ${pid} -ErrorAction Stop).PeakWorkingSet64`,
+          ps,
         ],
-        { encoding: "utf8", timeout: 20000 },
+        { encoding: "utf8", timeout: 30000 },
       ).trim();
       const n = Number(out.split(/\r?\n/).filter(Boolean).pop());
       return Number.isFinite(n) ? n : null;

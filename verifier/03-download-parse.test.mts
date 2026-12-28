@@ -150,6 +150,15 @@ describe("f 组·下载与解析", () => {
           body: JSON.stringify({}),
           timeoutMs: 560000,
         });
+        const rssAfter = pid === null ? null : processPeakRssBytes(pid);
+        const rssDelta =
+          rssBefore !== null && rssAfter !== null ? rssAfter - rssBefore : null;
+        if (rssDelta !== null) {
+          console.log(
+            `[f4] process peak RSS: before=${(rssBefore! / 1048576).toFixed(1)}MB ` +
+              `after=${(rssAfter! / 1048576).toFixed(1)}MB delta=${(rssDelta / 1048576).toFixed(1)}MB`,
+          );
+        }
         expectStatus(r, 200, "f4 import");
 
         const batch = await pool.query(
@@ -184,17 +193,7 @@ describe("f 组·下载与解析", () => {
         );
         expect(lineCount).toBe(500000);
 
-        if (pid !== null && rssBefore !== null) {
-          const rssAfter = processPeakRssBytes(pid);
-          if (rssAfter !== null) {
-            const deltaMb = (rssAfter - rssBefore) / (1024 * 1024);
-            console.log(
-              `[f4] process peak RSS: before=${(rssBefore / 1048576).toFixed(1)}MB ` +
-                `after=${(rssAfter / 1048576).toFixed(1)}MB delta=${deltaMb.toFixed(1)}MB`,
-            );
-            expect(rssAfter - rssBefore).toBeLessThan(250 * 1024 * 1024);
-          }
-        }
+        if (rssDelta !== null) expect(rssDelta).toBeLessThan(250 * 1024 * 1024);
       } finally {
         await channelCtl("/channel/__reset").catch(() => undefined);
       }

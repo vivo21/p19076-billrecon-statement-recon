@@ -50,11 +50,16 @@ class BillApplyApi(APIView):
 
 
 def _apply_response(task, merchant, body):
-    """apply 的统一响应：幂等命中 200，新任务 202。"""
-    existing = services.find_existing_task(merchant, task.bill_date, exclude_id=task.id)
-    if existing is not None and existing.id != task.id:
-        # 参考解：唯一约束/先查后插命中旧任务 → 返回旧记录（200 idempotent）。
-        return _task_payload(existing, idempotent=True, status_code=200)
+    """apply 的统一响应：幂等命中 200，新任务 202。
+
+    幂等信号由 apply_bill 携带（task.idempotent_hit 瞬时属性，不落库）：
+    (商户, 账期) 已有任务时 apply_bill 直接返回旧任务并置位；参考解据此回
+    200 idempotent。基线 apply_bill 恒创建新任务、不置位 → 恒走 202 路径
+    （a1 因此为红）。视图只读标志，不重复查库——避免「先查后插」与唯一
+    约束之间的竞态二义。
+    """
+    if getattr(task, "idempotent_hit", False):
+        return _task_payload(task, idempotent=True, status_code=200)
     if task.status == BillTask.STATUS_GENERATING:
         from django.http import JsonResponse
 

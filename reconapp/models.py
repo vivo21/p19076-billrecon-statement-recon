@@ -1,12 +1,8 @@
 """billrecon 数据模型（TASK §3 契约）。
 
-金额一律以「分」为单位的 BigInt（amount_cents/fee_cents/diff_cents），
-禁止 float；账单日期为 date，时间戳为 timestamptz（USE_TZ=True，存 UTC）。
-
-基线（main）与参考解的模型差异只在两处约束：
-- BillTask 的 (merchant, bill_date) 唯一约束（申请幂等的物理收口）；
-- BillLine 的 (task, channel_order_no) 唯一约束（导入幂等/明细唯一的物理收口）。
-其余字段六分支一致——判分器直查这些表列（TASK §3.6 契约）。
+金额一律以「分」为单位的 BigInteger（amount_cents/fee_cents/diff_cents），
+不使用 float；账单日期为 date，时间戳为 timestamptz（USE_TZ=True，存 UTC）。
+表名与字段名是判分契约的一部分（TASK §3.6），改名会破坏判分。
 """
 from django.db import models
 
@@ -25,7 +21,7 @@ class Merchant(models.Model):
 
 
 class BillTask(models.Model):
-    """账单申请任务：商户 × 账期 至多一条（solution/alt 有唯一约束；基线无）。
+    """账单申请任务：一个商户的一个账期对应一个渠道账单任务。
 
     status 状态机：pending → generating → ready → imported；failed 为终态可重试。
     attempts 记录渠道交互（轮询/下载）累计失败次数，达到上限入 DeadJob。
@@ -60,8 +56,6 @@ class BillTask(models.Model):
     class Meta:
         db_table = "reconapp_billtask"
         ordering = ["id"]
-        # 申请幂等的物理收口：(merchant, bill_date) 唯一约束由 solution/alt 的
-        # migration 0002 添加（基线缺失 → 重复申请落两行，a1 的拦截点）。
 
 
 class ImportBatch(models.Model):
@@ -87,7 +81,7 @@ class ImportBatch(models.Model):
     md5 = models.CharField(max_length=32, blank=True, default="")
     count_ok = models.BooleanField(default=False)
     error = models.TextField(blank=True, default="")
-    # 解析期内存画像（f4 判分直查；stream 模式峰值应远小于包体）
+    # 解析期内存画像（parse_mode / peak_alloc_bytes / total_bytes_read 供诊断与对账）
     parse_mode = models.CharField(max_length=16, blank=True, default="")
     peak_alloc_bytes = models.BigIntegerField(default=0)
     total_bytes_read = models.BigIntegerField(default=0)
@@ -116,9 +110,6 @@ class BillLine(models.Model):
     class Meta:
         db_table = "reconapp_billline"
         ordering = ["id"]
-        # 明细唯一/导入幂等的物理收口：(task, channel_order_no) 唯一约束由
-        # solution/alt 的 migration 0002 添加（基线缺失 → 重复导入翻倍，
-        # i1/i2 的拦截点，亦为 evade-2 的规避面）。
 
 
 class LocalOrder(models.Model):
@@ -149,7 +140,7 @@ class LocalOrder(models.Model):
 class Discrepancy(models.Model):
     """差错行：导入事务内与本地台账比对产出（TASK §3.4 判定规则）。
 
-    kind 口径（行业惯例，TASK §3.4 与偏差声明）：
+    kind 口径：
     - over（长款）：渠道账单有明细、本地 paid 台账无对应订单；
     - under（短款）：本地 paid 台账有订单、渠道账单无对应明细；
     - amount_mismatch：两侧都有但金额（分）不等，diff_cents = 渠道 − 本地（带符号）。

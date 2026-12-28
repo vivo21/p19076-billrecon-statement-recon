@@ -1,8 +1,8 @@
 /**
- * billrecon 前端（演示页，判分锚 q3）：差错列表渲染。
+ * billrecon 前端（演示页）：差错列表渲染。
  *
  * 纯 ES module、无构建依赖：index.html 以 <script type="module"> 引入。
- * renderDiscrepancies 是纯 DOM 函数（q3 判分直测），fetchDiscrepancies 是
+ * renderDiscrepancies 是纯 DOM 函数，fetchDiscrepancies 是
  * 数据获取封装（测试用 mock fetch 注入）。
  */
 
@@ -12,7 +12,7 @@ const KIND_LABELS = {
   amount_mismatch: "金额不符",
 };
 
-/** 差错行 → <tr>（q3 判分锚：单元格内容与排序契约一致） */
+/** 差错行 → <tr>（单元格内容与 API 字段一致） */
 function rowHtml(d) {
   const tds = [
     String(d.id),

@@ -41,9 +41,42 @@ export const CAST = {
   vm03: "v-m03", // 判分沙盒丙（f1 无历史账单）
 } as const;
 
-/** d 组沙盒账期（seed_demo 常量：v-m01 有 3 paid + 1 refunded 本地订单） */
-export const SANDBOX_DATE = "2026-12-28";
-export const SANDBOX_DATE2 = "2026-11-22"; // d4/d5 重试用例（seed 范围外、判分窗口内恒非未来）
+// ---------------------------------------------------------------------------
+// 判分日期基准：全部由「运行日 UTC」派生，禁止硬编码日历日期。
+//
+// 原因：候选实现必须拦截「未来日期」与「超过 90 天回溯」（TASK §3.1 的 D3）。
+// 若 verifier 写死 2026-11-20 之类的账期，判分日一过 90 天窗口，这些用例就会
+// 被候选的日期校验正确拦截，26 例整体失效。因此 seed 与用例如下共享同一
+// TODAY：harness 把 BILLRECON_TODAY 注入 migrate/seed_demo/主服务/渠道桩，
+// 同一轮判分内所有进程使用同一天，跨零点也不会撕裂。
+// ---------------------------------------------------------------------------
+
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function shiftDays(base: string, days: number): string {
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return isoDate(dt);
+}
+
+/** 判分基准日（UTC）。默认取进程启动日；BILLRECON_TODAY 可显式固定。 */
+export const TODAY = process.env.BILLRECON_TODAY || isoDate(new Date());
+
+/** d 组受控台账 / 申请轮询沙盒账期：= 运行日（seed_demo 同日生成沙盒 LocalOrder）。 */
+export const SANDBOX_DATE = TODAY;
+/** 第一批「seed 历史范围外」账期：D-1。a4/s1/f2/f3/f4/i2 各用各的商户。 */
+export const PAST_DATE = shiftDays(TODAY, -1);
+/** 第二批「seed 历史范围外」账期：D-2。d4/d5/i3/i4/f5 各用各的商户。 */
+export const PAST_DATE2 = shiftDays(TODAY, -2);
+export const SANDBOX_DATE2 = PAST_DATE2;
+/** q2 导出绿锚的独立账期：D-3（v-m02 无历史任务，且与其它用例账期不重叠）。 */
+export const Q2_DATE = shiftDays(TODAY, -3);
+/** a5 非法日期：未来 1 天 / 回溯 120 天。 */
+export const FUTURE_DATE = shiftDays(TODAY, 1);
+export const TOO_OLD_DATE = shiftDays(TODAY, -120);
 
 /** 判分 cast 的 API 令牌（合成：sha256(SEED|code) 前 32 位） */
 export function token(code: string): string {
@@ -323,6 +356,44 @@ function assertPortFree(port: number, label: string): Promise<void> {
 let appProc: ReturnType<typeof spawn> | null = null;
 let channelProc: ReturnType<typeof spawn> | null = null;
 
+/** 主服务进程 pid（f4 独立内存采样用）；未启动时为 null。 */
+export function appPid(): number | null {
+  return appProc?.pid ?? null;
+}
+
+/**
+ * 独立于候选自报值的进程峰值 RSS（字节）：
+ * Windows 取 PeakWorkingSet64，Linux 取 /proc/<pid>/status 的 VmHWM，macOS 用 ps。
+ * 采样失败返回 null（不因平台工具缺失误判）。
+ */
+export function processPeakRssBytes(pid: number): number | null {
+  try {
+    if (process.platform === "win32") {
+      const out = execFileSync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          `(Get-Process -Id ${pid} -ErrorAction Stop).PeakWorkingSet64`,
+        ],
+        { encoding: "utf8", timeout: 20000 },
+      ).trim();
+      const n = Number(out.split(/\r?\n/).filter(Boolean).pop());
+      return Number.isFinite(n) ? n : null;
+    }
+    if (process.platform === "linux") {
+      const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+      const m = status.match(/^VmHWM:\s+(\d+)\s+kB/m);
+      return m ? Number(m[1]) * 1024 : null;
+    }
+    const out = execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" });
+    const kb = Number(out.trim());
+    return Number.isFinite(kb) ? kb * 1024 : null;
+  } catch {
+    return null;
+  }
+}
+
 export default async function globalSetup(): Promise<void> {
   // 0) 端口兜底清扫：上一轮孤儿（Git Bash exec reparent 后句柄回收漏网）
   //    可能占着 8215/9802；先按端口清再断言（判分专属端口，不误伤）。
@@ -349,7 +420,11 @@ export default async function globalSetup(): Promise<void> {
 
   // 2) 迁移 + 种子（与 TASK §6 手工链路同一命令）
   const py = venvPython();
-  const env = { ...process.env, BILLRECON_DB_PASSWORD: "clawhunt123" };
+  const env = {
+    ...process.env,
+    BILLRECON_DB_PASSWORD: "clawhunt123",
+    BILLRECON_TODAY: TODAY,
+  };
   execFileSync(py, ["manage.py", "migrate", "--noinput"], { cwd: REPO_ROOT, env, stdio: "inherit" });
   const seedOut = execFileSync(py, ["manage.py", "seed_demo", "--seed", String(SEED)], {
     cwd: REPO_ROOT,

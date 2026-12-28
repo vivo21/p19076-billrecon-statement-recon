@@ -7,7 +7,10 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  FUTURE_DATE,
+  PAST_DATE,
   SANDBOX_DATE,
+  TOO_OLD_DATE,
   api,
   applyBill,
   channelCtl,
@@ -95,7 +98,7 @@ describe("a 组·申请与轮询", () => {
   });
 
   it("a4 过期下载链接在本地拦截（D2：基线放行 → 红）", async () => {
-    const r1 = await applyBill("m01", "2026-11-20");
+    const r1 = await applyBill("m01", PAST_DATE);
     expectStatus(r1, 202, "a4 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("m01", tid);
@@ -119,14 +122,14 @@ describe("a 组·申请与轮询", () => {
   it("a5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）", async () => {
     const future = await api("POST", "/api/bills/apply", {
       code: "m01",
-      body: { bill_date: "2027-01-01" },
+      body: { bill_date: FUTURE_DATE },
     });
     expect(future.status).toBe(422);
     expect((future.json() as { code: string }).code).toBe("invalid_date");
 
     const tooOld = await api("POST", "/api/bills/apply", {
       code: "m01",
-      body: { bill_date: "2026-09-01" }, // 回溯 118 天 > 90
+      body: { bill_date: TOO_OLD_DATE }, // 回溯 120 天 > 90
     });
     expect(tooOld.status).toBe(422);
     expect((tooOld.json() as { code: string }).code).toBe("invalid_date");

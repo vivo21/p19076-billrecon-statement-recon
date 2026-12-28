@@ -138,7 +138,7 @@ def channel_download(download_url: str) -> ChannelResponse:
 def stream_download(download_url: str, chunk_size: int = 65536):
     """流式下载：yield 每个块（bytes）。HTTP 错误抛 ChannelError。
 
-    f4 判分的关键路径：逐块消费、不在内存聚合整包。
+    调用方逐块消费、不在内存聚合整包。
     """
     req = urllib.request.Request(download_url, method="GET")
     try:

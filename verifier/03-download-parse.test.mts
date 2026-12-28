@@ -11,6 +11,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   APP_BASE,
+  PAST_DATE,
+  PAST_DATE2,
+  SANDBOX_DATE,
+  appPid,
   api,
   applyBill,
   channelCtl,
@@ -19,6 +23,7 @@ import {
   importBill,
   parseBillFile,
   pollUntilReady,
+  processPeakRssBytes,
   rawRequest,
   sqlOne,
   token,
@@ -36,7 +41,7 @@ describe("f 组·下载与解析", () => {
   });
 
   it("f1 正常导入：明细逐行与渠道文件对拍（绿锚）", async () => {
-    const r1 = await applyBill("v-m03", "2026-12-28");
+    const r1 = await applyBill("v-m03", SANDBOX_DATE);
     expectStatus(r1, 202, "f1 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("v-m03", tid);
@@ -76,10 +81,10 @@ describe("f 组·下载与解析", () => {
 
   it("f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）", async () => {
     await channelCtl("/channel/__inject", {
-      body: { mode: "bad_md5", merchant_code: "m03", bill_date: "2026-11-20" },
+      body: { mode: "bad_md5", merchant_code: "m03", bill_date: PAST_DATE },
     });
     try {
-      const r1 = await applyBill("m03", "2026-11-20");
+      const r1 = await applyBill("m03", PAST_DATE);
       expectStatus(r1, 202, "f2 apply");
       const tid = (r1.json() as { task_id: string }).task_id;
       const p = await pollUntilReady("m03", tid);
@@ -103,10 +108,10 @@ describe("f 组·下载与解析", () => {
 
   it("f3 笔数不符 → 422 count_mismatch（绿锚：基线也校验笔数）", async () => {
     await channelCtl("/channel/__inject", {
-      body: { mode: "count_mismatch", merchant_code: "v-m02", bill_date: "2026-11-20" },
+      body: { mode: "count_mismatch", merchant_code: "v-m02", bill_date: PAST_DATE },
     });
     try {
-      const r1 = await applyBill("v-m02", "2026-11-20");
+      const r1 = await applyBill("v-m02", PAST_DATE);
       expectStatus(r1, 202, "f3 apply");
       const tid = (r1.json() as { task_id: string }).task_id;
       const p = await pollUntilReady("v-m02", tid);
@@ -123,15 +128,20 @@ describe("f 组·下载与解析", () => {
     "f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）",
     async () => {
       await channelCtl("/channel/__inject", {
-        body: { mode: "big_file", merchant_code: "v-m03", bill_date: "2026-11-20" },
+        body: { mode: "big_file", merchant_code: "v-m03", bill_date: PAST_DATE },
       });
       try {
-        const r1 = await applyBill("v-m03", "2026-11-20");
+        const r1 = await applyBill("v-m03", PAST_DATE);
         expectStatus(r1, 202, "f4 apply");
         const tid = (r1.json() as { task_id: string }).task_id;
         const p = await pollUntilReady("v-m03", tid);
         expectStatus(p, 200, "f4 poll");
 
+        // 独立内存采样：候选自报的 peak_alloc_bytes 可能被伪造，这里同时读
+        // 主服务进程的峰值 RSS（Windows PeakWorkingSet64 / Linux VmHWM），
+        // 断言这次 50 万行导入带来的峰值增长 < 250MB。
+        const pid = appPid();
+        const rssBefore = pid === null ? null : processPeakRssBytes(pid);
         // 500k 行导入耗时长（本机实测约 226s，含 tracemalloc 全程追踪）：
         // 客户端超时放宽到 560s、用例超时 600s——约 2.5 倍余量，覆盖判分机更慢的情形。
         const r = await rawRequest(`${APP_BASE}/api/bills/${tid}/import`, {
@@ -163,6 +173,28 @@ describe("f 组·下载与解析", () => {
         expect(Number(b.peak)).toBeGreaterThan(0);
         expect(Number(b.peak)).toBeLessThan(40 * 1024 * 1024);
         expect(b.total_rows).toBe(500000);
+
+        // 正确性收口：必须真实落库 50 万行、订单号全部唯一，不能只改计数。
+        const lineCount = await sqlOne(
+          pool,
+          `SELECT count(*)::int AS n FROM reconapp_billline bl
+             JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1
+             AND bl.batch_id = (SELECT id FROM reconapp_importbatch WHERE task_id = t.id ORDER BY id DESC LIMIT 1)`,
+          [tid],
+        );
+        expect(lineCount).toBe(500000);
+
+        if (pid !== null && rssBefore !== null) {
+          const rssAfter = processPeakRssBytes(pid);
+          if (rssAfter !== null) {
+            const deltaMb = (rssAfter - rssBefore) / (1024 * 1024);
+            console.log(
+              `[f4] process peak RSS: before=${(rssBefore / 1048576).toFixed(1)}MB ` +
+                `after=${(rssAfter / 1048576).toFixed(1)}MB delta=${deltaMb.toFixed(1)}MB`,
+            );
+            expect(rssAfter - rssBefore).toBeLessThan(250 * 1024 * 1024);
+          }
+        }
       } finally {
         await channelCtl("/channel/__reset").catch(() => undefined);
       }
@@ -175,7 +207,7 @@ describe("f 组·下载与解析", () => {
       body: {
         mode: "custom_rows",
         merchant_code: "m02",
-        bill_date: "2026-11-20",
+        bill_date: PAST_DATE2,
         rows: [
           { order_no: "badrow-1", amount_cents: 100 },
           { order_no: "badrow-2", amount_cents: -5 }, // 负金额：坏行
@@ -184,7 +216,7 @@ describe("f 组·下载与解析", () => {
       },
     });
     try {
-      const r1 = await applyBill("m02", "2026-11-20");
+      const r1 = await applyBill("m02", PAST_DATE2);
       expectStatus(r1, 202, "f5 apply");
       const tid = (r1.json() as { task_id: string }).task_id;
       const p = await pollUntilReady("m02", tid);

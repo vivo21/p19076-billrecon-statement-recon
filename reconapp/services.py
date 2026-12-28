@@ -113,18 +113,6 @@ class DeadLettered(Exception):
         self.job_id = job_id
 
 
-def find_existing_task(merchant: Merchant, bill_date: dt.date, exclude_id: int | None = None):
-    """查 (商户, 账期) 已有任务（D1 收口）。
-
-    参考解：先查后插的第一道闸。命中即复用旧 task_id（apply_bill 据此置
-    idempotent_hit）；唯一约束 uniq_billtask_merchant_date 是并发下的第二道闸。
-    """
-    qs = BillTask.objects.filter(merchant=merchant, bill_date=bill_date)
-    if exclude_id is not None:
-        qs = qs.exclude(id=exclude_id)
-    return qs.first()
-
-
 # ---------------------------------------------------------------------------
 # 日期校验
 # ---------------------------------------------------------------------------
@@ -155,19 +143,15 @@ def assert_date_range(bill_date: dt.date):
 def apply_bill(merchant: Merchant, raw_date) -> BillTask:
     """申请账单（D1 幂等 + D3 范围校验收口）。
 
-    幂等（D1）：先查 (商户, 账期) 既有任务，命中即返回旧任务并置
-    idempotent_hit（views 据此回 200）；未命中才落新行。唯一约束
-    uniq_billtask_merchant_date 兜并发竞态——create 撞约束即回读旧任务，
-    保证同账期物理至多一条（a1 的 DB count=1）。
+    幂等（D1，alt 实现 = 插入优先）：直接 create，撞 uniq_billtask_merchant_date
+    唯一约束（IntegrityError）即回读同（商户, 账期）既有任务并置 idempotent_hit
+    （views 据此回 200）。与主解「先查后插」互为镜像：两者收口在同一唯一约束，
+    alt 以约束冲突为唯一判据、不做前置查询——并发下由数据库约束本身裁决，
+    不存在「检查后再行动」的竞态窗口，同账期物理至多一条（a1 的 DB count=1）。
     范围（D3）：parse_bill_date 之后追加 assert_date_range，未来/超 90 天 → 422。
     """
     bill_date = parse_bill_date(raw_date)
     assert_date_range(bill_date)  # D3 收口
-
-    existing = find_existing_task(merchant, bill_date)
-    if existing is not None:
-        existing.idempotent_hit = True  # D1：幂等命中（瞬时属性，不落库）
-        return existing
 
     task_id = uuid.uuid4().hex[:32]
     try:
@@ -178,10 +162,8 @@ def apply_bill(merchant: Merchant, raw_date) -> BillTask:
             status=BillTask.STATUS_PENDING,
         )
     except IntegrityError:
-        # 并发竞态兜底：另一请求已落同账期任务 → 回读复用（不新建第二行）。
-        task = find_existing_task(merchant, bill_date)
-        if task is None:  # 极端：回读仍无（不应发生）→ 抛 500 而非静默
-            raise ReconError(500, "apply_race_lost", "申请并发竞态且回读失败") from None
+        # D1（alt）：唯一约束冲突 → 回读旧任务复用（不新建第二行）。
+        task = BillTask.objects.get(merchant=merchant, bill_date=bill_date)
         task.idempotent_hit = True
         return task
     try:
@@ -299,31 +281,22 @@ def _download_to_tempfile(download_url: str) -> tuple[str, int]:
 
 
 def _iter_rows(temp_path: str, md5_hash, byte_counter: dict):
-    """流式解压临时文件并逐行解析 JSONL（D4 收口）。
+    """流式解压临时文件并逐行解析 JSONL（D4 收口，alt 实现 = 行迭代器）。
 
-    同时：明文字节喂 md5（D5 校验口径=明文，TASK §3.2）、累计明文字节数。
-    内存占用以 CHUNK_SIZE + 单行缓冲为界，与包体总量无关。yield (行号, row)。
+    主解用「read 块 + 手动按换行切分」的缓冲循环；alt 直接依赖 gzip 文件对象
+    的行迭代器（for raw in f）逐行产出——内存画像与主解一致（解压块 + 单行缓冲，
+    与包体总量无关）。md5 逐行更新（每行含其换行符），恰好覆盖整段明文一次，
+    与主解「逐块更新」结果逐字节相等（D5 口径=明文，TASK §3.2）。yield (行号, row)。
     """
     with gzip.open(temp_path, "rb") as f:
-        buf = b""
         line_no = 0
-        while True:
-            chunk = f.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            md5_hash.update(chunk)
-            byte_counter["n"] += len(chunk)
-            buf += chunk
-            while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
-                line_no += 1
-                line = line.strip()
-                if line:
-                    yield line_no, json.loads(line.decode("utf-8"))
-        line_no += 1
-        tail = buf.strip()
-        if tail:
-            yield line_no, json.loads(tail.decode("utf-8"))
+        for raw in f:
+            line_no += 1
+            md5_hash.update(raw)
+            byte_counter["n"] += len(raw)
+            line = raw.strip()
+            if line:
+                yield line_no, json.loads(line.decode("utf-8"))
 
 
 def _validate_row(row: dict) -> tuple[str, int, int]:

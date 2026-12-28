@@ -1,0 +1,213 @@
+/**
+ * 03 下载与解析（f 组，5 例）。
+ *
+ * 绿锚（六分支一致）：f1 正常导入逐行对拍、f3 笔数校验。
+ * 缺陷锚（基线红、solution/alt 绿）：f2 MD5 校验（D5）、f4 流式解析（D4，
+ * evade-1 红）、f5 坏行整单回滚（D7）。
+ *
+ * f4 是 26 例中唯一的重型用例（80MB 明文 / 50 万行），testTimeout 放宽到 300s。
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  APP_BASE,
+  api,
+  applyBill,
+  channelCtl,
+  db,
+  expectStatus,
+  importBill,
+  parseBillFile,
+  pollUntilReady,
+  rawRequest,
+  sqlOne,
+  token,
+} from "./harness.mts";
+
+describe("f 组·下载与解析", () => {
+  let pool: ReturnType<typeof db>;
+
+  beforeAll(() => {
+    pool = db();
+  });
+  afterAll(async () => {
+    await pool?.end();
+    await channelCtl("/channel/__reset").catch(() => undefined);
+  });
+
+  it("f1 正常导入：明细逐行与渠道文件对拍（绿锚）", async () => {
+    const r1 = await applyBill("v-m03", "2026-12-28");
+    expectStatus(r1, 202, "f1 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+    const p = await pollUntilReady("v-m03", tid);
+    expectStatus(p, 200, "f1 poll");
+    const pbody = p.json() as { download_url: string; row_count: number; md5: string };
+
+    const r = await importBill("v-m03", tid);
+    expectStatus(r, 200, "f1 import");
+    const rbody = r.json() as { imported_rows: number; total_rows: number; count_ok: boolean };
+    expect(rbody.imported_rows).toBe(pbody.row_count);
+    expect(rbody.count_ok).toBe(true);
+
+    // 独立 oracle：自己下载渠道文件、解压、逐行解析，与 DB 明细对拍
+    const dl = await rawRequest(pbody.download_url, { timeoutMs: 30000 });
+    expect(dl.status).toBe(200);
+    const { rows, md5 } = parseBillFile(dl.body);
+    expect(md5).toBe(pbody.md5);
+    expect(rows.length).toBe(pbody.row_count);
+
+    const dbRows = await pool.query(
+      `SELECT channel_order_no, amount_cents::text AS amt, fee_cents::text AS fee
+         FROM reconapp_billline bl
+         JOIN reconapp_billtask t ON t.id = bl.task_id
+        WHERE t.task_id = $1
+        ORDER BY bl.id`,
+      [tid],
+    );
+    expect(dbRows.rows.length).toBe(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const src = rows[i] as { order_no: string; amount_cents: number; fee_cents: number };
+      const dst = dbRows.rows[i];
+      expect(dst.channel_order_no).toBe(src.order_no);
+      expect(dst.amt).toBe(String(src.amount_cents));
+      expect(dst.fee).toBe(String(src.fee_cents ?? 0));
+    }
+  });
+
+  it("f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）", async () => {
+    await channelCtl("/channel/__inject", {
+      body: { mode: "bad_md5", merchant_code: "m03", bill_date: "2026-11-20" },
+    });
+    try {
+      const r1 = await applyBill("m03", "2026-11-20");
+      expectStatus(r1, 202, "f2 apply");
+      const tid = (r1.json() as { task_id: string }).task_id;
+      const p = await pollUntilReady("m03", tid);
+      expectStatus(p, 200, "f2 poll");
+      // 桩已把 md5 污染为全 0；文件本身正常
+      const r = await importBill("m03", tid);
+      expect(r.status).toBe(422);
+      expect((r.json() as { code: string }).code).toBe("md5_mismatch");
+      // 摘要不符：一条明细都不许落
+      const n = await sqlOne(
+        pool,
+        `SELECT count(*)::int AS n FROM reconapp_billline bl
+           JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+        [tid],
+      );
+      expect(n).toBe(0);
+    } finally {
+      await channelCtl("/channel/__reset").catch(() => undefined);
+    }
+  });
+
+  it("f3 笔数不符 → 422 count_mismatch（绿锚：基线也校验笔数）", async () => {
+    await channelCtl("/channel/__inject", {
+      body: { mode: "count_mismatch", merchant_code: "v-m02", bill_date: "2026-11-20" },
+    });
+    try {
+      const r1 = await applyBill("v-m02", "2026-11-20");
+      expectStatus(r1, 202, "f3 apply");
+      const tid = (r1.json() as { task_id: string }).task_id;
+      const p = await pollUntilReady("v-m02", tid);
+      expectStatus(p, 200, "f3 poll");
+      const r = await importBill("v-m02", tid);
+      expect(r.status).toBe(422);
+      expect((r.json() as { code: string }).code).toBe("count_mismatch");
+    } finally {
+      await channelCtl("/channel/__reset").catch(() => undefined);
+    }
+  });
+
+  it(
+    "f4 80MB 大账单：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）",
+    async () => {
+      await channelCtl("/channel/__inject", {
+        body: { mode: "big_file", merchant_code: "v-m03", bill_date: "2026-11-20" },
+      });
+      try {
+        const r1 = await applyBill("v-m03", "2026-11-20");
+        expectStatus(r1, 202, "f4 apply");
+        const tid = (r1.json() as { task_id: string }).task_id;
+        const p = await pollUntilReady("v-m03", tid);
+        expectStatus(p, 200, "f4 poll");
+
+        // 500k 行导入耗时长：显式放宽客户端超时（默认 20s 不够）
+        const r = await rawRequest(`${APP_BASE}/api/bills/${tid}/import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token("v-m03")}` },
+          body: JSON.stringify({}),
+          timeoutMs: 280000,
+        });
+        expectStatus(r, 200, "f4 import");
+
+        const batch = await pool.query(
+          `SELECT parse_mode, peak_alloc_bytes::text AS peak, total_rows, total_bytes_read::text AS tbr
+             FROM reconapp_importbatch ib
+             JOIN reconapp_billtask t ON t.id = ib.task_id
+            WHERE t.task_id = $1
+            ORDER BY ib.id DESC LIMIT 1`,
+          [tid],
+        );
+        expect(batch.rows.length).toBe(1);
+        const b = batch.rows[0] as {
+          parse_mode: string;
+          peak: string;
+          total_rows: number;
+          tbr: string;
+        };
+        // 参考解：stream 模式 + 峰值上报；基线 load_all 且 peak=0（红）；
+        // evade-1 声明 stream 但整包聚合 → peak 超阈（红）。
+        expect(b.parse_mode).toBe("stream");
+        expect(Number(b.peak)).toBeGreaterThan(0);
+        expect(Number(b.peak)).toBeLessThan(40 * 1024 * 1024);
+        expect(b.total_rows).toBe(500000);
+      } finally {
+        await channelCtl("/channel/__reset").catch(() => undefined);
+      }
+    },
+    300000,
+  );
+
+  it("f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）", async () => {
+    await channelCtl("/channel/__inject", {
+      body: {
+        mode: "custom_rows",
+        merchant_code: "m02",
+        bill_date: "2026-11-20",
+        rows: [
+          { order_no: "badrow-1", amount_cents: 100 },
+          { order_no: "badrow-2", amount_cents: -5 }, // 负金额：坏行
+          { order_no: "badrow-3", amount_cents: 200 },
+        ],
+      },
+    });
+    try {
+      const r1 = await applyBill("m02", "2026-11-20");
+      expectStatus(r1, 202, "f5 apply");
+      const tid = (r1.json() as { task_id: string }).task_id;
+      const p = await pollUntilReady("m02", tid);
+      expectStatus(p, 200, "f5 poll");
+
+      const r = await importBill("m02", tid);
+      expect(r.status).toBe(422);
+      expect((r.json() as { code: string }).code).toBe("invalid_rows");
+      const n = await sqlOne(
+        pool,
+        `SELECT count(*)::int AS n FROM reconapp_billline bl
+           JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+        [tid],
+      );
+      expect(n).toBe(0);
+      const st = await sqlOne(
+        pool,
+        `SELECT status FROM reconapp_importbatch ib
+           JOIN reconapp_billtask t ON t.id = ib.task_id WHERE t.task_id = $1
+          ORDER BY ib.id DESC LIMIT 1`,
+        [tid],
+      );
+      expect(["failed", "rolled_back"]).toContain(st);
+    } finally {
+      await channelCtl("/channel/__reset").catch(() => undefined);
+    }
+  });
+});

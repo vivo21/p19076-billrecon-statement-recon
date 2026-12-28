@@ -1,0 +1,410 @@
+/**
+ * billrecon 判分 harness（verifier 7 文件之一，兼 global-setup）：
+ * - 默认导出 = 判分全局编排（清端口 → 重建库 → migrate+seed → 指纹校验
+ *   → 起渠道桩 9802 + 起服务 8215），进程 exit 钩子里做收尾回收；
+ * - 命名导出 = 测试公用工具（HTTP 客户端、oracle、领域辅助）。
+ *
+ * 端口约定：8215（主服务）/ 9802（mock-pay 桩），判分前断言空闲。
+ * HTTP 客户端 agent:false——逐请求新建 TCP 连接（等价 connection: close）：
+ * Node 默认 keep-alive 在半关闭连接上复用会偶发 ECONNRESET 假红
+ * （p19696 实测教训），判分一律短连接。
+ */
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
+import pg from "pg";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = path.resolve(HERE, "..");
+
+export const DB_URL =
+  process.env.BILLRECON_TEST_DB_URL ||
+  "postgres://postgres:clawhunt123@127.0.0.1:5433/billrecon";
+export const APP_PORT = Number(process.env.BILLRECON_APP_PORT || 8215);
+export const CHANNEL_PORT = Number(process.env.BILLRECON_CHANNEL_PORT || 9802);
+export const APP_BASE = `http://127.0.0.1:${APP_PORT}`;
+export const CHANNEL_BASE = `http://127.0.0.1:${CHANNEL_PORT}`;
+export const SEED = Number(process.env.BILLRECON_SEED || 20261227);
+
+/** 判分 cast（seed_demo 常量，TASK §4 公开——合成令牌，非真实凭证） */
+export const CAST = {
+  m01: "m01", // 生产商户·云岭优品
+  m02: "m02", // 生产商户·星辰餐饮
+  m03: "m03", // 生产商户·履约行车
+  vm01: "v-m01", // 判分沙盒甲（d1-d3 受控台账）
+  vm02: "v-m02", // 判分沙盒乙
+  vm03: "v-m03", // 判分沙盒丙（f1 无历史账单）
+} as const;
+
+/** d 组沙盒账期（seed_demo 常量：v-m01 有 3 paid + 1 refunded 本地订单） */
+export const SANDBOX_DATE = "2026-12-28";
+export const SANDBOX_DATE2 = "2026-12-29"; // d4/d5 重试用例
+
+/** 判分 cast 的 API 令牌（合成：sha256(SEED|code) 前 32 位） */
+export function token(code: string): string {
+  return crypto.createHash("sha256").update(`${SEED}|${code}`).digest("hex").slice(0, 32);
+}
+
+export function db(): pg.Pool {
+  return new pg.Pool({
+    connectionString: DB_URL,
+    max: 5,
+    application_name: "billrecon-verifier",
+  });
+}
+
+export function venvPython(): string {
+  const win = path.join(REPO_ROOT, ".venv", "Scripts", "python.exe");
+  const posix = path.join(REPO_ROOT, ".venv", "bin", "python");
+  return process.platform === "win32"
+    ? fs.existsSync(win) ? win : "python"
+    : fs.existsSync(posix) ? posix : "python3";
+}
+
+export interface RawResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+  text: string;
+  json(): unknown;
+}
+
+/** 原生 http 客户端：显式 Content-Length（WSGI 层不解析 chunked），短连接 */
+export function rawRequest(
+  url: string,
+  opts: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: Buffer | string;
+    timeoutMs?: number;
+  } = {},
+): Promise<RawResponse> {
+  const { method = "GET", headers: rawHeaders = {}, body, timeoutMs = 20000 } = opts;
+  const bodyBuf =
+    body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body, "utf8");
+  const headers: Record<string, string> = { ...rawHeaders };
+  if (
+    bodyBuf !== undefined &&
+    !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")
+  ) {
+    headers["Content-Length"] = String(bodyBuf.length);
+  }
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = http.request(
+      {
+        host: u.hostname,
+        port: u.port,
+        path: u.pathname + u.search,
+        method,
+        headers,
+        agent: false,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (d) => chunks.push(d as Buffer));
+        res.on("end", () => {
+          const buf = Buffer.concat(chunks);
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: buf,
+            text: buf.toString("utf8"),
+            json: () => JSON.parse(buf.toString("utf8")),
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.setTimeout(timeoutMs, () => req.destroy(new Error("client-timeout")));
+    if (bodyBuf !== undefined) req.write(bodyBuf);
+    req.end();
+  });
+}
+
+/** 带 cast 令牌的 API 调用；code 缺省为无令牌（测 401） */
+export async function api(
+  method: string,
+  path: string,
+  opts: { code?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<RawResponse> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(opts.headers ?? {}),
+  };
+  if (opts.code) headers["Authorization"] = `Bearer ${token(opts.code)}`;
+  return rawRequest(`${APP_BASE}${path}`, {
+    method,
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+}
+
+/** 渠道桩控制面（注入/时钟/重置/诊断）——判分专用，生产不暴露 */
+export async function channelCtl(
+  path: string,
+  opts: { method?: string; body?: unknown } = {},
+): Promise<RawResponse> {
+  return rawRequest(`${CHANNEL_BASE}${path}`, {
+    method: opts.method ?? "POST",
+    headers: { "Content-Type": "application/json" },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+}
+
+export async function waitHttp(url: string, timeoutMs = 30000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    // 单次尝试 5s：恶劣条件下 healthz  legitimately 可以慢，短超时会造成误判
+    const res = await rawRequest(url, { timeoutMs: 5000 }).catch(() => null);
+    if (res) return;
+    if (Date.now() > deadline) throw new Error(`waitHttp timeout: ${url}`);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+/**
+ * 强清判分端口：netstat 反查 LISTENING 该端口的 pid 并杀树（仅 Windows）。
+ * Git Bash 的 exec 对原生 exe 呈 reparent 语义，teardown 按句柄回收会漏网；
+ * 8215/9802 是判分专属端口，按端口清扫不会误伤无关进程。
+ */
+export function cleanPort(port: number): string[] {
+  const killed: string[] = [];
+  if (process.platform !== "win32") {
+    for (const [cmd, args] of [
+      ["lsof", [`-tiTCP:${port}`, "-sTCP:LISTEN"]],
+      ["fuser", [`${port}/tcp`]],
+    ] as const) {
+      try {
+        const out = execFileSync(cmd, [...args], { encoding: "utf8", timeout: 5000 }).trim();
+        for (const pid of out.split(/\s+/)) {
+          if (/^\d+$/.test(pid)) {
+            try {
+              process.kill(Number(pid), "SIGKILL");
+              killed.push(pid);
+            } catch {
+              /* 已退出 */
+            }
+          }
+        }
+        if (killed.length) break;
+      } catch {
+        /* 工具未安装或无匹配 */
+      }
+    }
+    return killed;
+  }
+  let out = "";
+  try {
+    out = execFileSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", timeout: 8000 });
+  } catch {
+    return killed;
+  }
+  const pids = new Set<string>();
+  for (const line of out.split(/\r?\n/)) {
+    if (!line.includes("LISTENING")) continue;
+    const cols = line.trim().split(/\s+/);
+    const local = cols[1] ?? "";
+    const pid = cols[cols.length - 1];
+    if (local.endsWith(`:${port}`) && pid && /^\d+$/.test(pid) && pid !== "0") {
+      pids.add(pid);
+    }
+  }
+  for (const pid of pids) {
+    try {
+      execFileSync("taskkill", ["/PID", pid, "/T", "/F"], { stdio: "ignore", timeout: 8000 });
+      killed.push(pid);
+    } catch {
+      /* 进程已退出 */
+    }
+  }
+  return killed;
+}
+
+// ---------------------------------------------------------------------------
+// 判分 oracle
+// ---------------------------------------------------------------------------
+
+/** 下载文件 → 明文行（gzip JSONL 解压 + 逐行解析）——f1/f2/f5 的独立对拍源 */
+export function parseBillFile(gz: Buffer): { rows: Record<string, unknown>[]; md5: string } {
+  const plaintext = zlib.gunzipSync(gz);
+  const md5 = crypto.createHash("md5").update(plaintext).digest("hex");
+  const rows = plaintext
+    .toString("utf8")
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l));
+  return { rows, md5 };
+}
+
+/** 查单值标量（断言 DB 状态用） */
+export async function sqlOne(pool: pg.Pool, text: string, params: unknown[] = []): Promise<unknown> {
+  const res = await pool.query(text, params);
+  return res.rows[0] ? Object.values(res.rows[0])[0] : null;
+}
+
+/** 断言响应为期望状态码，否则抛带上下文的错 */
+export function expectStatus(res: RawResponse, expected: number, label: string): void {
+  if (res.status !== expected) {
+    throw new Error(`${label}: 期望 ${expected}，实际 ${res.status}；body=${res.text.slice(0, 300)}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 领域辅助
+// ---------------------------------------------------------------------------
+
+/** 申请账单（返回响应；成功时带 task_id） */
+export async function applyBill(code: string, billDate: string): Promise<RawResponse> {
+  return api("POST", "/api/bills/apply", { code, body: { bill_date: billDate } });
+}
+
+/** 轮询账单（带重试：generating 时最多再轮询 maxPolls 次） */
+export async function pollUntilReady(
+  code: string,
+  taskId: string,
+  maxPolls = 10,
+): Promise<RawResponse> {
+  let res = await api("GET", `/api/bills/${taskId}`, { code });
+  for (let i = 0; i < maxPolls && res.status === 202; i++) {
+    await new Promise((r) => setTimeout(r, 300));
+    res = await api("GET", `/api/bills/${taskId}`, { code });
+  }
+  return res;
+}
+
+/** 导入账单（download_url 缺省用任务自带的） */
+export async function importBill(
+  code: string,
+  taskId: string,
+  downloadUrl?: string,
+): Promise<RawResponse> {
+  return api("POST", `/api/bills/${taskId}/import`, {
+    code,
+    body: downloadUrl === undefined ? {} : { download_url: downloadUrl },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 判分全局编排（默认导出，vitest globalSetup；verifier 文件数契约 = 7）
+// ---------------------------------------------------------------------------
+
+/** seed 计数常量（TASK §4；指纹校验用，灌数错一个数字 26 例全错） */
+export const SEED_COUNTS: Record<string, number> = {
+  merchants: 6,
+  bill_tasks: 90,
+  import_batches: 90,
+  bill_lines: 120000,
+  local_orders: 120607,
+  local_orders_paid: 120106,
+  local_orders_refunded: 501,
+  discrepancies: 1500,
+  discrepancies_over: 400,
+  discrepancies_under: 500,
+  discrepancies_mismatch: 600,
+  dead_jobs: 0,
+};
+
+function assertPortFree(port: number, label: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", () => {
+      reject(new Error(`端口 ${port}（${label}）已被占用：判分前必须释放`));
+    });
+    srv.listen(port, "127.0.0.1", () => srv.close(() => resolve()));
+  });
+}
+
+let appProc: ReturnType<typeof spawn> | null = null;
+let channelProc: ReturnType<typeof spawn> | null = null;
+
+export default async function globalSetup(): Promise<void> {
+  // 0) 端口兜底清扫：上一轮孤儿（Git Bash exec reparent 后句柄回收漏网）
+  //    可能占着 8215/9802；先按端口清再断言（判分专属端口，不误伤）。
+  const killed = [...cleanPort(APP_PORT), ...cleanPort(CHANNEL_PORT)];
+  if (killed.length) {
+    console.log(`[harness-setup] cleaned leftover pid(s) ${killed.join(",")}`);
+  }
+  await assertPortFree(APP_PORT, "应用实例");
+  await assertPortFree(CHANNEL_PORT, "渠道桩");
+  console.log(`[harness-setup] ports ${APP_PORT}/${CHANNEL_PORT} free`);
+
+  // 1) 重建库（DROP + CREATE，可重复跑；手工复现见 TASK §6）
+  const admin = new pg.Client({
+    connectionString: DB_URL.replace(/\/billrecon(\?|$)/, "/postgres$1"),
+  });
+  await admin.connect();
+  try {
+    await admin.query(`DROP DATABASE IF EXISTS billrecon WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE billrecon`);
+  } finally {
+    await admin.end();
+  }
+  console.log("[harness-setup] database billrecon recreated");
+
+  // 2) 迁移 + 种子（与 TASK §6 手工链路同一命令）
+  const py = venvPython();
+  const env = { ...process.env, BILLRECON_DB_PASSWORD: "clawhunt123" };
+  execFileSync(py, ["manage.py", "migrate", "--noinput"], { cwd: REPO_ROOT, env, stdio: "inherit" });
+  const seedOut = execFileSync(py, ["manage.py", "seed_demo", "--seed", String(SEED)], {
+    cwd: REPO_ROOT,
+    env,
+    encoding: "utf8",
+  });
+  console.log(`[harness-setup] migrated + seeded (SEED=${SEED})`);
+
+  // 3) seed 指纹校验：计数必须与 TASK §4 常量一致
+  const fp = JSON.parse(seedOut.trim().split("\n").pop() ?? "{}") as {
+    counts?: Record<string, number>;
+  };
+  for (const [k, v] of Object.entries(SEED_COUNTS)) {
+    if (fp.counts?.[k] !== v) {
+      throw new Error(`seed 指纹不符：${k} 期望 ${v}，实际 ${JSON.stringify(fp.counts?.[k])}`);
+    }
+  }
+  console.log("[harness-setup] seed fingerprint verified");
+
+  // 4) 起渠道桩（先于主服务：主服务 apply 即调桩）
+  channelProc = spawn(py, ["-m", "mock_pay", String(CHANNEL_PORT)], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: "ignore",
+  });
+  channelProc.unref();
+
+  // 5) 起应用（unref：句柄不保活 node 事件循环，vitest close 阶段才不会被卡死）
+  appProc = spawn(py, ["manage.py", "runserver", `127.0.0.1:${APP_PORT}`, "--noreload"], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: "ignore",
+  });
+  appProc.unref();
+
+  // 收尾回收挂 exit 钩子（同步；替代独立 teardown 文件）：
+  // 句柄 kill 在 Git Bash 下可能漏网（reparent），再按端口清扫一次兜底。
+  process.once("exit", () => {
+    for (const p of [appProc, channelProc]) {
+      try {
+        p?.kill("SIGKILL");
+      } catch {
+        /* 已退出 */
+      }
+    }
+    for (const port of [APP_PORT, CHANNEL_PORT]) {
+      try {
+        cleanPort(port);
+      } catch {
+        /* 端口已空 */
+      }
+    }
+  });
+
+  await waitHttp(`${CHANNEL_BASE}/channel/__diag/state`);
+  await waitHttp(`${APP_BASE}/api/healthz`);
+  console.log(`[harness-setup] app up on ${APP_PORT}, channel stub on ${CHANNEL_PORT}`);
+}

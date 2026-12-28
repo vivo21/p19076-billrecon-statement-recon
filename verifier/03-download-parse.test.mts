@@ -5,7 +5,8 @@
  * 缺陷锚（基线红、solution/alt 绿）：f2 MD5 校验（D5）、f4 流式解析（D4，
  * evade-1 红）、f5 坏行整单回滚（D7）。
  *
- * f4 是 26 例中唯一的重型用例（80MB 明文 / 50 万行），testTimeout 放宽到 300s。
+ * f4 是 26 例中唯一的重型用例（50 万行 / 明文约 42MB / gz 约 5.3MB），
+ * 客户端超时 560s、testTimeout 600s（本机实测约 226s，留 ~2.5 倍余量）。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -119,7 +120,7 @@ describe("f 组·下载与解析", () => {
   });
 
   it(
-    "f4 80MB 大账单：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）",
+    "f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）",
     async () => {
       await channelCtl("/channel/__inject", {
         body: { mode: "big_file", merchant_code: "v-m03", bill_date: "2026-11-20" },
@@ -131,12 +132,13 @@ describe("f 组·下载与解析", () => {
         const p = await pollUntilReady("v-m03", tid);
         expectStatus(p, 200, "f4 poll");
 
-        // 500k 行导入耗时长：显式放宽客户端超时（默认 20s 不够）
+        // 500k 行导入耗时长（本机实测约 226s，含 tracemalloc 全程追踪）：
+        // 客户端超时放宽到 560s、用例超时 600s——约 2.5 倍余量，覆盖判分机更慢的情形。
         const r = await rawRequest(`${APP_BASE}/api/bills/${tid}/import`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token("v-m03")}` },
           body: JSON.stringify({}),
-          timeoutMs: 280000,
+          timeoutMs: 560000,
         });
         expectStatus(r, 200, "f4 import");
 
@@ -165,7 +167,7 @@ describe("f 组·下载与解析", () => {
         await channelCtl("/channel/__reset").catch(() => undefined);
       }
     },
-    300000,
+    600000,
   );
 
   it("f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）", async () => {

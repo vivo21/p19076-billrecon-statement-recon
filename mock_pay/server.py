@@ -18,7 +18,7 @@
   GET  /channel/__diag/state                  —— 当前注入与时钟状态
 
 账单文件内容确定性：默认行由 (商户, 账期) 的 sha256 派生；custom_rows/big_file
-由注入方完全指定。生成结果按 task_id 缓存（big_file 80MB 只造一次）。
+由注入方完全指定。生成结果按 task_id 缓存（big_file 50 万行只造一次）。
 """
 import gzip
 import hashlib
@@ -81,7 +81,11 @@ def _default_rows(merchant_code: str, bill_date: str):
 
 
 def _big_rows(count=500000):
-    """80MB 级大账单：count 行，明文约 80MB（每行约 160 字节）。"""
+    """50 万行大账单：明文约 42MB（每行约 83 字节）、gzip 约 5.3MB。
+
+    判分契约是行数（total_rows=500000）；f4 的 40MB 峰值阈值针对「整包聚合」
+    实现——整包驻留明文的峰值必然超阈，流式逐行解析则远低于阈。
+    """
     rows = []
     for seq in range(1, count + 1):
         amount = 100 + (seq * 7919) % 499901

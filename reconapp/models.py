@@ -60,8 +60,14 @@ class BillTask(models.Model):
     class Meta:
         db_table = "reconapp_billtask"
         ordering = ["id"]
-        # 申请幂等的物理收口：(merchant, bill_date) 唯一约束由 solution/alt 的
-        # migration 0002 添加（基线缺失 → 重复申请落两行，a1 的拦截点）。
+        constraints = [
+            # 申请幂等的物理收口：(商户, 账期) 至多一条任务。基线缺失（a1 红），
+            # solution/alt 由此 migration 添加；apply_bill 先查后插 + 冲突捕获双保险。
+            models.UniqueConstraint(
+                fields=["merchant", "bill_date"],
+                name="uniq_billtask_merchant_date",
+            )
+        ]
 
 
 class ImportBatch(models.Model):
@@ -116,9 +122,16 @@ class BillLine(models.Model):
     class Meta:
         db_table = "reconapp_billline"
         ordering = ["id"]
-        # 明细唯一/导入幂等的物理收口：(task, channel_order_no) 唯一约束由
-        # solution/alt 的 migration 0002 添加（基线缺失 → 重复导入翻倍，
-        # i1/i2 的拦截点，亦为 evade-2 的规避面）。
+        constraints = [
+            # 明细唯一/导入幂等的物理收口：同任务内渠道订单号唯一。基线缺失
+            # （重复导入翻倍，i1/i2 红，evade-2 规避面），solution/alt 由此
+            # migration 添加；import 用 bulk_create(ignore_conflicts) + 冲突
+            # 后读旧值实现幂等，并发重复导入也只落一份。
+            models.UniqueConstraint(
+                fields=["task", "channel_order_no"],
+                name="uniq_billline_task_order",
+            )
+        ]
 
 
 class LocalOrder(models.Model):

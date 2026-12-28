@@ -13,6 +13,7 @@ import crypto from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CHANNEL_BASE,
+  PAST_DATE,
   SANDBOX_DATE,
   applyBill,
   channelCtl,
@@ -62,9 +63,9 @@ describe("s 组·签名与重放（六分支绿锚）", () => {
   });
 
   it("s1 主服务正常申请 → 桩侧签名日志 sig_ok=true（绿锚）", async () => {
-    // 账期取 11-21：seed 任务范围（11-28..12-27）之外 → 必是新申请（202）；
-    // 且绝不在判分窗口（12-28 起）的未来侧，D3 的「未来日期」拦截不会误伤。
-    const r = await applyBill("m02", "2026-11-21");
+    // 账期取 PAST_DATE（运行日 D-1）：seed 历史账单覆盖 D-32..D-3 → 必是新申请（202）；
+    // 且不超过 90 天回溯、不是未来日期，D3 的日期拦截不会误伤。
+    const r = await applyBill("m02", PAST_DATE);
     expect(r.status).toBe(202);
     const diag = await channelCtl("/channel/__diag/siglog", { method: "GET" });
     const log = (diag.json() as { siglog: { path: string; sig_ok: boolean }[] }).siglog;

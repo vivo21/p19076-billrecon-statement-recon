@@ -6,11 +6,13 @@
  * （D10）、d5 死信落库与重排（D10）、q1 查询 N+1（D11）。
  * 绿锚（六分支一致）：q2 CSV 导出格式、q3 前端渲染（jsdom 直测 app.js）。
  *
- * d1–d3 共享一次受控导入（beforeAll）：v-m01 × 2026-12-28 注入 3 行账单，
+ * d1–d3 共享一次受控导入（beforeAll）：v-m01 × SANDBOX_DATE（运行日）注入 3 行账单，
  * 对照 seed 的本地台账（vlocal-1/2/3 paid + vlocal-4 refunded）。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  Q2_DATE,
+  SANDBOX_DATE,
   SANDBOX_DATE2,
   api,
   applyBill,
@@ -32,13 +34,13 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
 
   beforeAll(async () => {
     pool = db();
-    // 受控导入：v-m01 × 2026-12-28，注入 3 行（1 匹配 / 1 金额不符 / 1 长款）
+    // 受控导入：v-m01 × SANDBOX_DATE，注入 3 行（1 匹配 / 1 金额不符 / 1 长款）
     await channelCtl("/channel/__reset").catch(() => undefined);
     await channelCtl("/channel/__inject", {
       body: {
         mode: "custom_rows",
         merchant_code: "v-m01",
-        bill_date: "2026-12-28",
+        bill_date: SANDBOX_DATE,
         rows: [
           { order_no: "vlocal-1", amount_cents: 10000 },
           { order_no: "vlocal-2", amount_cents: 15000 },
@@ -46,7 +48,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
         ],
       },
     });
-    const r1 = await applyBill("v-m01", "2026-12-28");
+    const r1 = await applyBill("v-m01", SANDBOX_DATE);
     expectStatus(r1, 202, "d 组 apply");
     taskId = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("v-m01", taskId);
@@ -64,7 +66,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
     const rows = await pool.query(
       `SELECT kind, count(*)::int AS n FROM reconapp_discrepancy
         WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m01')
-          AND bill_date = '2026-12-28'
+          AND bill_date = '${SANDBOX_DATE}'
         GROUP BY kind ORDER BY kind`,
     );
     const byKind = Object.fromEntries(rows.rows.map((r) => [r.kind, r.n]));
@@ -80,7 +82,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
               diff_cents::text AS diff
          FROM reconapp_discrepancy
         WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m01')
-          AND bill_date = '2026-12-28'
+          AND bill_date = '${SANDBOX_DATE}'
         ORDER BY kind`,
     );
     const byKind = Object.fromEntries(rows.rows.map((r) => [r.kind, r]));
@@ -111,14 +113,14 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       pool,
       `SELECT count(*)::int AS n FROM reconapp_discrepancy
         WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m01')
-          AND bill_date = '2026-12-28'`,
+          AND bill_date = '${SANDBOX_DATE}'`,
     );
     expect(total).toBe(3);
     const n = await sqlOne(
       pool,
       `SELECT count(*)::int AS n FROM reconapp_discrepancy
         WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m01')
-          AND bill_date = '2026-12-28'
+          AND bill_date = '${SANDBOX_DATE}'
           AND (local_order_no = 'vlocal-4' OR channel_order_no = 'vlocal-4')`,
     );
     expect(n).toBe(0); // vlocal-4 是 refunded，不进差错
@@ -177,7 +179,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
   });
 
   it("q1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）", async () => {
-    const r = await api("GET", "/api/discrepancies?bill_date=2026-12-28", { code: "v-m01" });
+    const r = await api("GET", `/api/discrepancies?bill_date=${SANDBOX_DATE}`, { code: "v-m01" });
     expectStatus(r, 200, "q1 列表");
     const body = r.json() as { count: number; discrepancies: Record<string, unknown>[] };
     expect(body.count).toBe(3);
@@ -187,20 +189,20 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
 
   it("q2 差错 CSV 导出：表头 + 确定性排序 + LF（绿锚）", async () => {
     // 绿锚自包含：直接 SQL 插差分行（绕开导入流、独立于 D9），避免与 d1 的
-    // 导入产物耦合；用独立商户/账期（v-m02 × 2026-12-30）防污染 q1，用完即删。
+    // 导入产物耦合；用独立商户/账期（v-m02 × Q2_DATE=D-3）防污染 q1，用完即删。
     const mid = await sqlOne(pool, `SELECT id::int FROM reconapp_merchant WHERE code = 'v-m02'`);
     await pool.query(
       `INSERT INTO reconapp_discrepancy
          (merchant_id, bill_date, kind, channel_order_no, local_order_no,
           channel_amount_cents, local_amount_cents, diff_cents, status, created_at)
        VALUES
-         ($1, '2026-12-30', 'amount_mismatch', 'q2-c1', 'q2-c1', 15000, 20000, -5000, 'open', now()),
-         ($1, '2026-12-30', 'over',            'q2-c9', '',       12345, NULL,   12345, 'open', now()),
-         ($1, '2026-12-30', 'under',           '',       'q2-l3', NULL,   30000, -30000, 'open', now())`,
+         ($1, '${Q2_DATE}', 'amount_mismatch', 'q2-c1', 'q2-c1', 15000, 20000, -5000, 'open', now()),
+         ($1, '${Q2_DATE}', 'over',            'q2-c9', '',       12345, NULL,   12345, 'open', now()),
+         ($1, '${Q2_DATE}', 'under',           '',       'q2-l3', NULL,   30000, -30000, 'open', now())`,
       [mid],
     );
     try {
-      const r = await api("GET", "/api/discrepancies/export.csv?bill_date=2026-12-30", {
+      const r = await api("GET", `/api/discrepancies/export.csv?bill_date=${Q2_DATE}`, {
         code: "v-m02",
       });
       expectStatus(r, 200, "q2 导出");
@@ -215,7 +217,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       expect(r.text).not.toContain("\r");
     } finally {
       await pool.query(
-        `DELETE FROM reconapp_discrepancy WHERE merchant_id = $1 AND bill_date = '2026-12-30'`,
+        `DELETE FROM reconapp_discrepancy WHERE merchant_id = $1 AND bill_date = '${Q2_DATE}'`,
         [mid],
       );
     }
@@ -226,7 +228,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       {
         id: 1,
         merchant_code: "v-m01",
-        bill_date: "2026-12-28",
+        bill_date: SANDBOX_DATE,
         kind: "amount_mismatch",
         channel_order_no: "vlocal-2",
         local_order_no: "vlocal-2",
@@ -238,7 +240,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       {
         id: 2,
         merchant_code: "v-m01",
-        bill_date: "2026-12-28",
+        bill_date: SANDBOX_DATE,
         kind: "over",
         channel_order_no: "vlocal-9",
         local_order_no: "",
@@ -250,7 +252,7 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       {
         id: 3,
         merchant_code: "v-m01",
-        bill_date: "2026-12-28",
+        bill_date: SANDBOX_DATE,
         kind: "under",
         channel_order_no: "",
         local_order_no: "vlocal-3",

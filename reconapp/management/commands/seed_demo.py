@@ -4,10 +4,10 @@ TRUNCATE RESTART IDENTITY CASCADE 后重建，两次运行逐字节一致（指�
 
   维度            数量      说明
   商户            6         3 生产（m01/m02/m03）+ 3 判分沙盒（v-m01..v-m03）
-  账单任务        90        3 生产商户 × 30 天（2026-11-28 .. 2026-12-27），status=imported
+  账单任务        90        3 生产商户 × 30 天（运行日 D 的前 32 天 .. 前 3 天），status=imported
   导入批次        90        与任务一一对应（historical imported）
   账单明细        120000    历史账单行（BillLine）
-  本地订单        120600    paid 120100 + refunded 500（LocalOrder）
+  本地订单        120607    历史 120600（paid 120100 + refunded 500）+ 沙盒 7（paid 6 + refunded 1）
   差错            1500      over 400 / under 500 / amount_mismatch 600；open 1200 / resolved 300
 
 集合关系（判分 oracle 与 seed  preset 差错自洽的根据）：
@@ -20,10 +20,16 @@ TRUNCATE RESTART IDENTITY CASCADE 后重建，两次运行逐字节一致（指�
 
 沙盒商户（v-m01..v-m03）只预置 LocalOrder（d 组用例的本地台账），无历史账单；
 其账单内容由 verifier 经 mock-pay __inject custom_rows 注入，完全受控。
+
+日期基准：所有日期由运行日 UTC（可用 BILLRECON_TODAY=YYYY-MM-DD 固定）派生，
+verifier harness 会把同一个 BILLRECON_TODAY 注入本命令。生产商户历史账单覆盖
+D-32..D-3（30 天），D-2 与 D-1 留给「seed 历史范围外」的申请用例；沙盒 LocalOrder
+落在 D（沙盒账期）。这样判分不会因为日历跨过 90 天回溯窗口而失效。
 """
 import datetime as dt
 import hashlib
 import json
+import os
 import random
 
 from django.core.management.base import BaseCommand
@@ -42,9 +48,20 @@ from reconapp.models import (
 
 SEED_DEFAULT = 20261227
 BILL_DAYS = 30
-FIRST_BILL_DATE = dt.date(2026, 11, 28)  # 2026-11-28 .. 2026-12-27 共 30 天
-SANDBOX_DATE = dt.date(2026, 12, 28)     # d 组沙盒账期（无历史数据）
-SANDBOX_DATE2 = dt.date(2026, 11, 22)    # d4/d5 重试用例沙盒账期（与 verifier SANDBOX_DATE2 同步）
+
+
+def _today() -> dt.date:
+    """判分基准日：与 verifier harness 的 TODAY 同源（BILLRECON_TODAY，缺省 UTC 当日）。"""
+    raw = os.environ.get("BILLRECON_TODAY")
+    if raw:
+        return dt.date.fromisoformat(raw)
+    return dt.datetime.now(dt.UTC).date()
+
+
+TODAY = _today()
+FIRST_BILL_DATE = TODAY - dt.timedelta(days=32)  # D-32 .. D-3 共 30 天
+SANDBOX_DATE = TODAY                              # d 组沙盒账期（无历史账单）
+SANDBOX_DATE2 = TODAY - dt.timedelta(days=2)      # d4/d5 重试用例账期（与 verifier PAST_DATE2 同步）
 
 TABLES = [
     "reconapp_deadjob",

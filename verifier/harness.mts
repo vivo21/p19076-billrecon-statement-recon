@@ -13,6 +13,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -355,10 +356,18 @@ function assertPortFree(port: number, label: string): Promise<void> {
 
 let appProc: ReturnType<typeof spawn> | null = null;
 let channelProc: ReturnType<typeof spawn> | null = null;
+/** globalSetup 与测试文件不共享模块实例：主服务 pid 落临时文件供 f4 读取。 */
+const APP_PID_FILE = path.join(os.tmpdir(), "billrecon-verifier-app.pid");
 
 /** 主服务进程 pid（f4 独立内存采样用）；未启动时为 null。 */
 export function appPid(): number | null {
-  return appProc?.pid ?? null;
+  if (appProc?.pid) return appProc.pid;
+  try {
+    const n = Number(fs.readFileSync(APP_PID_FILE, "utf8").trim());
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -459,6 +468,7 @@ export default async function globalSetup(): Promise<void> {
     stdio: "ignore",
   });
   appProc.unref();
+  if (appProc.pid) fs.writeFileSync(APP_PID_FILE, String(appProc.pid), "utf8");
 
   // 收尾回收挂 exit 钩子（同步；替代独立 teardown 文件）：
   // 句柄 kill 在 Git Bash 下可能漏网（reparent），再按端口清扫一次兜底。
@@ -476,6 +486,11 @@ export default async function globalSetup(): Promise<void> {
       } catch {
         /* 端口已空 */
       }
+    }
+    try {
+      fs.unlinkSync(APP_PID_FILE);
+    } catch {
+      /* 已清理 */
     }
   });
 

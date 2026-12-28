@@ -1,0 +1,207 @@
+p19076 billrecon — 全新空目录克隆复验
+source repo : /d/ClawHunt/deliverables/p19076-billrecon-statement-recon
+clone dir   : /d/ClawHunt/deliverables/_p19076-clone-check  (fresh empty-dir clone, --no-hardlinks)
+started     : 2026-12-28T16:17:32Z
+
+===== CLONE @ 2026-12-28T16:17:32Z =====
+clone HEAD=cdc742e branch=DETACHED
+tracked files=61
+has .venv? no  has node_modules? no
+has .gitattributes? yes
+core.autocrlf=true
+--- EOL on main fresh clone (.gitattributes eol=lf in force) ---
+  run.sh : LF
+  reconapp/services.py : LF
+  reconapp/models.py : LF
+  verifier/harness.mts : LF
+  verifier/vitest.config.ts : LF
+  web/src/app.js : LF
+  package.json : LF
+
+===== run.sh SMOKE (solution) @ 2026-12-28T16:17:34Z =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 120 packages in 11s
+[run] vitest
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/_p19076-clone-check[39m
+
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+Operations to perform:
+  Apply all migrations: contenttypes, reconapp
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying reconapp.0001_initial... OK
+  Applying reconapp.0002_billline_uniq_billline_task_order_and_more... OK
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22md1 导入后差错表落行：over/mismatch/under 各 1（D9：基线红）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22md2 差错判定规则：diff 带符号、单侧字段置空（D9：基线红）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22md3 refunded 订单不参与比对（D9：基线红）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22md4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22md5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红）[33m 873[2mms[22m[39m
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22mq1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22mq2 差错 CSV 导出：表头 + 确定性排序 + LF（绿锚）
+ [32m✓[39m verifier/05-discrepancy-retry-query.test.mts[2m > [22md+q 组·差错比对、重试死信、查询导出[2m > [22mq3 前端渲染：差错表格行数与单元格（jsdom 直测 app.js，绿锚）
+ [32m✓[39m verifier/03-download-parse.test.mts[2m > [22mf 组·下载与解析[2m > [22mf1 正常导入：明细逐行与渠道文件对拍（绿锚）[33m 511[2mms[22m[39m
+ [32m✓[39m verifier/03-download-parse.test.mts[2m > [22mf 组·下载与解析[2m > [22mf2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）[33m 342[2mms[22m[39m
+ [32m✓[39m verifier/03-download-parse.test.mts[2m > [22mf 组·下载与解析[2m > [22mf3 笔数不符 → 422 count_mismatch（绿锚：基线也校验笔数）[33m 465[2mms[22m[39m
+ [32m✓[39m verifier/03-download-parse.test.mts[2m > [22mf 组·下载与解析[2m > [22mf4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）[33m 295318[2mms[22m[39m
+ [32m✓[39m verifier/03-download-parse.test.mts[2m > [22mf 组·下载与解析[2m > [22mf5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）[33m 431[2mms[22m[39m
+ [32m✓[39m verifier/04-import-idempotent.test.mts[2m > [22mi 组·导入幂等[2m > [22mi1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红）[33m 803[2mms[22m[39m
+ [32m✓[39m verifier/04-import-idempotent.test.mts[2m > [22mi 组·导入幂等[2m > [22mi2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红）[33m 468[2mms[22m[39m
+ [32m✓[39m verifier/04-import-idempotent.test.mts[2m > [22mi 组·导入幂等[2m > [22mi3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红）[33m 1005[2mms[22m[39m
+ [32m✓[39m verifier/04-import-idempotent.test.mts[2m > [22mi 组·导入幂等[2m > [22mi4 未就绪任务导入 → 409 task_not_ready（D8：基线红）[33m 321[2mms[22m[39m
+ [32m✓[39m verifier/01-apply-poll.test.mts[2m > [22ma 组·申请与轮询[2m > [22ma1 重复申请同一（商户，账期）→ 同一 task_id（幂等，D1）[33m 375[2mms[22m[39m
+ [32m✓[39m verifier/01-apply-poll.test.mts[2m > [22ma 组·申请与轮询[2m > [22ma2 生成中轮询：apply 202+Retry-After，poll generating→ready（绿锚）[33m 437[2mms[22m[39m
+ [32m✓[39m verifier/01-apply-poll.test.mts[2m > [22ma 组·申请与轮询[2m > [22ma3 ready 返回下载地址、过期时间与摘要（绿锚）
+ [32m✓[39m verifier/01-apply-poll.test.mts[2m > [22ma 组·申请与轮询[2m > [22ma4 过期下载链接在本地拦截（D2：基线放行 → 红）[33m 318[2mms[22m[39m
+ [32m✓[39m verifier/01-apply-poll.test.mts[2m > [22ma 组·申请与轮询[2m > [22ma5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）
+ [32m✓[39m verifier/02-signature-replay.test.mts[2m > [22ms 组·签名与重放（六分支绿锚）[2m > [22ms1 主服务正常申请 → 桩侧签名日志 sig_ok=true（绿锚）
+ [32m✓[39m verifier/02-signature-replay.test.mts[2m > [22ms 组·签名与重放（六分支绿锚）[2m > [22ms2 篡改签名 → 桩 401 signature_invalid（绿锚）
+ [32m✓[39m verifier/02-signature-replay.test.mts[2m > [22ms 组·签名与重放（六分支绿锚）[2m > [22ms3 时间戳超窗（±300s）→ 桩 401（绿锚）
+ [32m✓[39m verifier/02-signature-replay.test.mts[2m > [22ms 组·签名与重放（六分支绿锚）[2m > [22ms4 同（商户，nonce）重放 → 桩 409 replay_detected（绿锚）
+
+[2m Test Files [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m      Tests [22m [1m[32m26 passed[39m[22m[90m (26)[39m
+[2m   Start at [22m 00:18:21
+[2m   Duration [22m 374.11s[2m (transform 167ms, setup 0ms, collect 532ms, tests 303.21s, environment 699ms, prepare 511ms)[22m
+
+smoke exit code: 0  (0 = solution 26/26 全绿)
+
+===== PER-BRANCH (clone) RED SET @ 2026-12-28T16:24:35Z =====
+
+----- main (HEAD=cdc742e) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 1
+  SUMMARY total=26 passed=10 failed=16
+  FAIL: a 组·申请与轮询 a1 重复申请同一（商户，账期）→ 同一 task_id（幂等，D1）
+  FAIL: a 组·申请与轮询 a4 过期下载链接在本地拦截（D2：基线放行 → 红）
+  FAIL: a 组·申请与轮询 a5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 d1 导入后差错表落行：over/mismatch/under 各 1（D9：基线红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 d2 差错判定规则：diff 带符号、单侧字段置空（D9：基线红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 d3 refunded 订单不参与比对（D9：基线红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 d4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红）
+  FAIL: d+q 组·差错比对、重试死信、查询导出 q1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）
+  FAIL: f 组·下载与解析 f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）
+  FAIL: f 组·下载与解析 f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）
+  FAIL: f 组·下载与解析 f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）
+  FAIL: i 组·导入幂等 i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红）
+  FAIL: i 组·导入幂等 i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红）
+  FAIL: i 组·导入幂等 i3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红）
+  FAIL: i 组·导入幂等 i4 未就绪任务导入 → 409 task_not_ready（D8：基线红）
+  COMPARE-VS-DIRECT: MATCH (red set identical, 16 failed both)
+
+----- solution (HEAD=e8f9800) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 0
+  SUMMARY total=26 passed=26 failed=0
+  COMPARE-VS-DIRECT: MATCH (red set identical, 0 failed both)
+
+----- alt-ref (HEAD=c8a65f5) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 0
+  SUMMARY total=26 passed=26 failed=0
+  COMPARE-VS-DIRECT: MATCH (red set identical, 0 failed both)
+
+----- evade-1 (HEAD=e464b25) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 1
+  SUMMARY total=26 passed=25 failed=1
+  FAIL: f 组·下载与解析 f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）
+  COMPARE-VS-DIRECT: MATCH (red set identical, 1 failed both)
+
+----- evade-2 (HEAD=3eaf0a9) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 1
+  SUMMARY total=26 passed=25 failed=1
+  FAIL: i 组·导入幂等 i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红）
+  COMPARE-VS-DIRECT: MATCH (red set identical, 1 failed both)
+
+----- evade-3 (HEAD=2748631) -----
+  EOL: run.sh=LF  services.py=LF  harness.mts=LF
+  vitest exit code: 1
+  SUMMARY total=26 passed=25 failed=1
+  FAIL: f 组·下载与解析 f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）
+  COMPARE-VS-DIRECT: MATCH (red set identical, 1 failed both)
+
+===== DONE @ 2026-12-28T16:57:03Z =====
+===== ADDENDUM（EOL 修正：tr 字节计数复验） @ 2026-12-28T17:23:02Z =====
+
+本 ADDENDUM 的缘由：上方六条 "EOL:" 行由 reverify.sh 的 eol_status() 用
+`grep -q $'\r'` 生成。受控复验证明本环境 grep 的 CR 检测不可靠（假阴性），
+该六行与 tr 字节计数真相不符。按 R2（只写可复现证据），原行保留不改，在此修正。
+
+1) 受控测试：本环境 grep 无法匹配 CR
+   环境：GNU grep 3.0（PortableGit /usr/bin/grep）、bash 5.3.15、
+   系统级 core.autocrlf=true。命令与原始输出：
+     $ printf 'line one\r\nline two\r\n' > eol_t.txt
+     $ od -An -c eol_t.txt | head -1
+        l   i   n   e       o   n   e  \r  \n   l   i   n   e       t
+     $ tr -cd '\r' < eol_t.txt | wc -c
+        2                          <- tr 证实含 2 个 CR
+     $ grep -q $'\r' eol_t.txt; echo $?
+        1                          <- grep：「无 CR」（假阴性）
+     $ grep -q "$(printf '\r')" eol_t.txt; echo $?
+        1
+     $ grep -c $'\r' eol_t.txt; echo $?
+        0
+        1
+     $ grep -qP '\r' eol_t.txt; echo $?
+        1                          <- PCRE 模式同样失配
+     $ grep -q 'line' eol_t.txt && echo match
+        match                      <- grep 本身工作正常，仅 CR 失配
+   结论：任何基于 grep 的 EOL 结论不可信；tr/od 字节计数为唯一权威方法。
+
+2) 权威数据（tr 字节计数，2026-12-28 复验）
+
+   a. blob 级 —— git cat-file blob <branch>:<path> | tr -cd '\r' | wc -c：
+        分支       services.py  run.sh  harness.mts  .gitattributes
+        main       0            0       0            0
+        solution   0            0       0            （无此文件）
+        alt-ref    0            0       0            （无此文件）
+        evade-1    0            0       0            （无此文件）
+        evade-2    0            0       0            （无此文件）
+        evade-3    0            0       0            （无此文件）
+      全部已提交内容（blob）均为纯 LF。
+
+   b. 工作区级 —— 克隆目录逐分支 git checkout --detach origin/<branch> 后
+      用 tr 计数三个文件：
+        分支       services.py  run.sh  harness.mts  .gitattributes
+        main       0            0       0            yes
+        solution   652          0       0            no
+        alt-ref    625          0       0            no
+        evade-1    653          0       0            no
+        evade-2    666          0       0            no
+        evade-3    663          0       0            no
+      （数值为 CR 字节数；0=LF。>0 表示该文件在 checkout 时被重写为 CRLF。）
+
+   对上方六条 "EOL:" 行的修正：main 行（行 80）正确；solution/alt-ref/
+   evade-1/evade-2/evade-3 行（行 102/108/114/121/128）中 "services.py=LF"
+   有误——工作区文件实为 CRLF；"run.sh=LF  harness.mts=LF" 六分支均正确。
+
+3) 机理：为何 blob 是 LF 而部分工作区是 CRLF
+   - run.sh（blob e40bbfa）与 harness.mts（blob faedd93）在六分支间字节恒同
+     → checkout 从不重写 → 处处保持 LF。
+   - services.py 六分支各异（main=f1f5548、solution=97453bc、alt-ref=eee51d3、
+     evade-1=b15c912、evade-2=5b42d59、evade-3=02c4eed）→ 每次切分支都被重写。
+     main 带 .gitattributes（text=auto eol=lf），checkout 规范化为 LF；其余五分
+     支无此文件，回落系统级 core.autocrlf=true 被重写为 CRLF。
+   - 故 CRLF 是「在 autocrlf=true 环境 checkout 无 .gitattributes 分支」的验证
+     副产物，不是仓库内容。
+
+4) 影响评估
+   - 交付物不受影响：blob 全 LF；评分者 fresh clone main 即得 .gitattributes
+     → 工作区全 LF。
+   - 测试结果不受影响：六分支红集对比 6/6 MATCH（vitest/Python 不区分 EOL），
+     smoke 26/26 不变。
+   - 决策不变：.gitattributes 只加 main。加全分支会改写六个分支 HEAD、破坏
+     补丁 diff(12311e2,<branch>) 的可复现性，收益纯装饰性。
+
+===== END ADDENDUM =====

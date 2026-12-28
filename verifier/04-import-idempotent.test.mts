@@ -8,6 +8,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  PAST_DATE,
+  PAST_DATE2,
+  SANDBOX_DATE,
   api,
   applyBill,
   channelCtl,
@@ -30,7 +33,7 @@ describe("i 组·导入幂等", () => {
   });
 
   it("i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红）", async () => {
-    const r1 = await applyBill("v-m02", "2026-12-28");
+    const r1 = await applyBill("v-m02", SANDBOX_DATE);
     expectStatus(r1, 202, "i1 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("v-m02", tid);
@@ -58,7 +61,7 @@ describe("i 组·导入幂等", () => {
   });
 
   it("i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红）", async () => {
-    const r1 = await applyBill("v-m01", "2026-11-21");
+    const r1 = await applyBill("v-m01", PAST_DATE);
     expectStatus(r1, 202, "i2 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("v-m01", tid);
@@ -88,14 +91,14 @@ describe("i 组·导入幂等", () => {
       body: {
         mode: "custom_rows",
         merchant_code: "m03",
-        bill_date: "2026-11-21",
+        bill_date: PAST_DATE2,
         rows: [
           { order_no: "retry-1", amount_cents: 100 },
           { order_no: "retry-2", amount_cents: -1 }, // 坏行
         ],
       },
     });
-    const r1 = await applyBill("m03", "2026-11-21");
+    const r1 = await applyBill("m03", PAST_DATE2);
     expectStatus(r1, 202, "i3 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("m03", tid);
@@ -110,7 +113,7 @@ describe("i 组·导入幂等", () => {
       body: {
         mode: "custom_rows",
         merchant_code: "m03",
-        bill_date: "2026-11-21",
+        bill_date: PAST_DATE2,
         rows: [
           { order_no: "retry-1", amount_cents: 100 },
           { order_no: "retry-3", amount_cents: 300 },
@@ -135,7 +138,7 @@ describe("i 组·导入幂等", () => {
   });
 
   it("i4 未就绪任务导入 → 409 task_not_ready（D8：基线红）", async () => {
-    const r1 = await applyBill("m01", "2026-11-22");
+    const r1 = await applyBill("m01", PAST_DATE2);
     expectStatus(r1, 202, "i4 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("m01", tid);

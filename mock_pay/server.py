@@ -1,6 +1,6 @@
 """mock-pay 渠道桩（端口 9802，纯 stdlib）：模拟支付渠道的账单申请/轮询/下载。
 
-判分资产（六分支逐字节一致）。契约与主服务 channel.py 对齐（TASK §3.3）：
+本地渠道桩。契约与主服务 channel.py 对齐（TASK §3.3）：
   - 签名：string_to_sign = METHOD\\nPATH\\nTIMESTAMP\\nNONCE\\nsha256hex(body)，
     HMAC-SHA256（共享密钥 CHANNEL_SECRET）；签名不符或时间戳超 300 秒 → 401；
   - 防重放：同 (商户, nonce) 第二次 → 409；
@@ -9,7 +9,7 @@
   - 下载：校验 URL 的 expires（过期 → 403 channel_link_expired）与 token 签名，
     返回 gzip JSONL 流；MD5 = 解压后明文字节的 MD5（32 hex）。
 
-故障注入控制面（仅 verifier 使用，TASK §3.3）：
+故障注入控制面（联调测试用，TASK §3.3）：
   POST /channel/__inject  {"mode": "429"|"500"|"bad_md5"|"count_mismatch"|"slow_generate"|"custom_rows"|"big_file",
                            "times": n, "rows": [...], "target": "poll"|"download"|"both"}
   POST /channel/__clock   {"offset": 秒}      —— 拨动桩时钟（测链接 300 秒过期）
@@ -83,8 +83,8 @@ def _default_rows(merchant_code: str, bill_date: str):
 def _big_rows(count=500000):
     """50 万行大账单：明文约 42MB（每行约 83 字节）、gzip 约 5.3MB。
 
-    判分契约是行数（total_rows=500000）；f4 的 40MB 峰值阈值针对「整包聚合」
-    实现——整包驻留明文的峰值必然超阈，流式逐行解析则远低于阈。
+    行数契约是 total_rows=500000；整包驻留全部明文会显著抬高内存峰值，
+    逐行流式解析则只保留块缓冲与单行缓冲。
     """
     rows = []
     for seq in range(1, count + 1):

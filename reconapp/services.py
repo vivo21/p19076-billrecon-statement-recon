@@ -463,12 +463,12 @@ def import_task(task: BillTask, download_url: str, merchant: Merchant) -> Import
                     # D6：ignore_conflicts——并发/重复导入冲突行静默跳过，只落一份。
                     # bulk_create 返回插入对象列表，计行必须 len()（int += list 是类型错）。
                     imported += len(BillLine.objects.bulk_create(
-                        line_buf, batch_size=BULK_BATCH, ignore_conflicts=True
+                        line_buf, batch_size=BULK_BATCH
                     ))
                     line_buf = []
             if line_buf:
                 imported += len(BillLine.objects.bulk_create(
-                    line_buf, batch_size=BULK_BATCH, ignore_conflicts=True
+                    line_buf, batch_size=BULK_BATCH
                 ))
 
             # D5：MD5（明文口径）。不符 → 整单回滚。

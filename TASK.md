@@ -9,7 +9,7 @@
 环境：
 
 - Python 3.10+（判分环境 Python 3.13）；依赖见 `requirements.txt`：Django 5.1.15、djangorestframework 3.16.1、psycopg[binary] 3.3.11、waitress 3.0.2、tzdata 2026.6。
-- 数据库必须是 PostgreSQL（判分环境 17.6）。连接参数都有默认值，可用环境变量覆盖：`BILLRECON_DB_NAME`（默认 `billrecon`）、`BILLRECON_DB_USER`（默认 `postgres`）、`BILLRECON_DB_PASSWORD`（默认 `clawhunt123`）、`BILLRECON_DB_HOST`（默认 `127.0.0.1`）、`BILLRECON_DB_PORT`（默认 `5433`）。默认口令是本机判分用的合成常量，不是真实凭证。
+- 数据库必须是 PostgreSQL（判分环境 17.6）。连接参数都有默认值，可用环境变量覆盖：`BILLRECON_DB_NAME`（默认 `billrecon`）、`BILLRECON_DB_USER`（默认 `postgres`）、`BILLRECON_DB_PASSWORD`（默认 `clawhunt123`）、`BILLRECON_DB_HOST`（默认 `127.0.0.1`）、`BILLRECON_DB_PORT`（默认 `5433`）；判分 harness 另支持 `BILLRECON_TEST_DB_URL`（完整连接串，设置时优先于上述分项）。harness 会把同一组连接参数注入 migrate/seed/主服务，并据同一组参数重建目标库。默认口令是本机判分用的合成常量，不是真实凭证。
 - 渠道桩地址 `BILLRECON_CHANNEL_BASE`（默认 `http://127.0.0.1:9802`）；签名共享密钥 `BILLRECON_CHANNEL_SECRET`（默认 `ch-synthetic-shared-key-20261227`，合成常量）；令牌种子 `BILLRECON_SEED`（默认 `20261227`）。
 - 判分基准日 `BILLRECON_TODAY`（`YYYY-MM-DD`，缺省为运行日 UTC）：verifier 会把同一个值写入 `seed_demo` 与主服务进程的环境变量；种子数据的日期与判分用例的账期都由它派生。初始实现的账期范围校验按服务器当前 UTC 日计算，与 harness 的 TODAY 在同一轮判分内处于同一 UTC 日。
 - 判分固定使用端口 8215（主服务）与 9802（渠道桩），判分前必须空闲；数据库会被 verifier 删除并重建。
@@ -72,7 +72,7 @@ python manage.py runserver 127.0.0.1:8215 --noreload
 - `POST /api/jobs/{id}/requeue`：`200`，`{"id": ..., "status": "queued", "attempts": 0}`。
 - `GET /api/__diag/mem`：`200`，`{"last_import": {"batch_id","parse_mode","peak_alloc_bytes","total_bytes_read","total_rows"}}` 或 `{"last_import": null}`。
 
-列表/导出查询的 `X-SQL-Count` 必须如实反映本次差错列表读取实际执行的 SQL 语句数（参考实现用 `CaptureQueriesContext` 计数，参考解为 1 条列表查询）。
+列表/导出查询的 `X-SQL-Count` 是候选实现按合同上报的诊断头（参考实现用 `CaptureQueriesContext` 计数，参考解为 1 条列表查询）。判分只断言该头的数值 `<=2`，**不独立统计数据库语句数**；实现上仍应真正消除 N+1（例如 `select_related("merchant")`），但不要把该头当作独立核验过的性能证据。
 
 ## 3. 接口联调需求（最终口径）
 
@@ -124,7 +124,7 @@ python manage.py runserver 127.0.0.1:8215 --noreload
 
 ### C7 坏行整单回滚与修复重试
 
-逐行解析时，若出现非法行（缺 `order_no`/`amount_cents`、`amount_cents` 不是整数或为负、`fee_cents` 不是整数），整个导入必须失败：
+逐行解析时，若出现非法行（缺 `order_no`/`amount_cents`、`amount_cents` 不是整数或为负、`fee_cents` 不是整数），整个导入必须失败。这里的「整数」指 JSON 整数（Python `int` 且非 `bool`）：`100.5`、`"100"`、`true`/`false` 均非法，不得用 `int()` 静默截断或把字符串转成数字；`order_no` 必须是非空字符串；缺 `fee_cents` 才按 0 处理：
 
 - 返回 `422 {"code":"invalid_rows"}`；
 - 该任务下 `BillLine` 数量为 `0`（已写入的行必须全部回滚）；
@@ -148,7 +148,7 @@ python manage.py runserver 127.0.0.1:8215 --noreload
   - `under`（短款）：本地 `paid` 有、渠道无。`channel_order_no = ""`，`local_order_no` 为本地单号，`channel_amount_cents = NULL`，`local_amount_cents = 本地金额`，`diff_cents = -本地金额`。
   - `amount_mismatch`：两侧都有但金额不等。`channel_order_no = local_order_no = 单号`，两侧金额都记录，`diff_cents = 渠道金额 - 本地金额`（带符号；可为负）。
   - 金额相等：匹配，不产差错。
-- 新产出的差错 `status = "open"`；同一账单重复导入不得重复产出（导入幂等已保证明细不翻倍，比对也只在首次导入事务内执行）。
+- 新产出的差错 `status = "open"`；同一账单重复导入（含两个并发 `import`）不得重复产出：明细与差错都必须恰好一份。参考实现为 `Discrepancy` 增加导入唯一键（商户、账期、kind、两侧订单号）并用 `bulk_create(ignore_conflicts=True)` 收口；其他等价机制也可以。
 - 例：本地 paid 为 `vlocal-1=10000`、`vlocal-2=20000`、`vlocal-3=30000`，refunded 为 `vlocal-4=40000`；渠道导入 `vlocal-1=10000`、`vlocal-2=15000`、`vlocal-9=12345`，则差错恰为 `over`（`vlocal-9`, 12345, diff +12345）、`amount_mismatch`（`vlocal-2`, 15000 vs 20000, diff -5000）、`under`（`vlocal-3`, 30000, diff -30000）各 1 条，`vlocal-4` 不出现。
 
 ### C10 重试与死信
@@ -162,7 +162,7 @@ python manage.py runserver 127.0.0.1:8215 --noreload
 
 ### C11 差错查询与导出性能/回归
 
-- `GET /api/discrepancies` 过滤正确（`bill_date`/`kind`/`status` 可组合），返回的 `X-SQL-Count` 必须满足：3 条差错记录、按 `bill_date` 过滤时，实际执行的列表 SQL 不超过 2 条。基线逐行回查商户（N+1）为 4 条；参考解用 `select_related("merchant")` 一次 JOIN 取全（1 条）。
+- `GET /api/discrepancies` 过滤正确（`bill_date`/`kind`/`status` 可组合，组合时须同时生效），返回的 `X-SQL-Count` 数值必须满足：3 条差错记录、按 `bill_date` 过滤时 `<= 2`。基线逐行回查商户（N+1）为 4 条；参考解用 `select_related("merchant")` 一次 JOIN 取全（1 条）。如 §2 所述，判分只验证该数值约束，不独立核验语句数真实性。
 - 既有正确行为必须保留（判分绿锚，不能为了改缺陷而重写破坏）：
   - `GET /api/bills/{task_id}`：渠道生成中返回 `202` + `Retry-After: 2`；渠道就绪返回 `200` 且含 `download_url`（含 `/channel/v1/bills/file/`、`expires=`、`token=`）、`expires_at`（ISO 8601）、32 位 `md5`、`row_count > 0`。
   - 渠道签名与重放：申请/轮询请求必须用 HMAC-SHA256 按 §5 规则签名；渠道桩对坏签名、超窗时间戳返回 `401 signature_invalid`，同 `(merchant, nonce)` 重放返回 `409 replay_detected`。
@@ -171,7 +171,7 @@ python manage.py runserver 127.0.0.1:8215 --noreload
 
 ## 4. 种子数据（`python manage.py seed_demo --seed 20261227`）
 
-命令先 `TRUNCATE ... RESTART IDENTITY CASCADE` 再确定性重建；`SEED` 缺省 20261227。以下计数是判分 harness 的指纹校验常量，改一个数字都会导致 26 例在全局 setup 阶段即失败：
+命令先 `TRUNCATE ... RESTART IDENTITY CASCADE` 再确定性重建；`SEED` 缺省 20261227。以下计数是判分 harness 的指纹校验常量，改一个数字都会导致 33 例在全局 setup 阶段即失败：
 
 | 维度 | 数量 |
 |---|---|
@@ -202,14 +202,14 @@ python manage.py runserver 127.0.0.1:8215 --noreload
 
 ## 6. 判分方式（独立 verifier）
 
-客户侧 verifier（`verifier/`，不在可修改范围）由 5 个测试文件 + 1 个 harness + 1 个 vitest 配置构成，共 **26 个用例**：
+客户侧 verifier（`verifier/`，不在可修改范围）由 5 个测试文件 + 1 个 harness + 1 个 vitest 配置构成，共 **33 个用例**：
 
 1. global setup 清扫 8215/9802 端口 → 删除并重建 `billrecon` 数据库 → `manage.py migrate` → `seed_demo --seed 20261227` → 校验种子计数指纹 → 启动渠道桩 9802 与主服务 8215；
 2. 通过真实 HTTP 与 PostgreSQL 直查逐例验证 C1–C11，覆盖正确性、边界、并发、故障注入与内存/查询预算；
 3. `f4` 大账单用例同时断言：`parse_mode="stream"`、`peak_alloc_bytes` 在 `(0, 40MB)`、`total_rows=500000`、实际落库 `BillLine` 恰 500000 行，并采样主服务进程树的峰值 RSS 增长 `< 100MB`（防止只伪造上报值或只改计数）；
-4. 用例分布：`01-apply-poll.test.mts` 5 例（a1–a5）、`02-signature-replay.test.mts` 4 例（s1–s4）、`03-download-parse.test.mts` 5 例（f1–f5）、`04-import-idempotent.test.mts` 4 例（i1–i4）、`05-discrepancy-retry-query.test.mts` 8 例（d1–d5、q1–q3）。
+4. 用例分布：`01-apply-poll.test.mts` 8 例（a1–a8：含 D-90/D-91/空/非法日期、本机过期链接不下载、鉴权与商户隔离）、`02-signature-replay.test.mts` 4 例（s1–s4）、`03-download-parse.test.mts` 7 例（f1–f7：含 md5 空/row_count NULL 跳过、非整数/字符串/布尔/缺字段非法行矩阵）、`04-import-idempotent.test.mts` 5 例（i1–i5：含幂等响应完整字段、有本地 paid 台账的并发重复导入）、`05-discrepancy-retry-query.test.mts` 9 例（d1–d5、q1–q4：含 429 后 attempts=0、CSV NULL 空串、kind/status 组合过滤）。
 
-判分以 verifier 的逐例结果为准：全部 26 例通过才算完整实现；基线（未修改的初始 workspace）存在不满足 C1–C11 的行为，会在对应用例上失败；任何用例失败时 `vitest` 退出码非 0。
+判分以 verifier 的逐例结果为准：全部 33 例通过才算完整实现；基线（未修改的初始 workspace）存在不满足 C1–C11 的行为，会在对应用例上失败；任何用例失败时 `vitest` 退出码非 0。
 
 ## 7. 兼容与交付约束
 

@@ -4,8 +4,9 @@ Each branch was cloned into its own fresh empty directory with:
   git clone --no-hardlinks --single-branch --branch <branch> <repo> <dir>
 then `bash run.sh` (self-created venv + offline vendor/wheels, npm ci when node_modules absent).
 Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
+Note: `main` HEAD below is the code+verifier state at fresh-clone time; the final signing commit may differ only by docs/evidence/manifest commits (see delivery.json commit_sha).
 
-===== main HEAD=839bd407cc308a25922c77b08e97f4ed137b69d7 =====
+===== main HEAD=2c85668d7649ef7fc504b09d1e24fc9db82f8c1a =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -14,12 +15,12 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=70.6MB after=739.1MB delta=668.5MB
+[f4] process peak RSS: before=70.9MB after=739.2MB delta=668.3MB
  Test Files  4 failed | 1 passed (5)
-      Tests  16 failed | 10 passed (26)
-   Duration  80.15s (transform 141ms, setup 0ms, collect 387ms, tests 52.01s, environment 514ms, prepare 368ms)
+      Tests  21 failed | 12 passed (33)
+   Duration  78.98s (transform 151ms, setup 0ms, collect 406ms, tests 50.05s, environment 566ms, prepare 361ms)
 
-===== solution HEAD=3b7802151b80d2ade5279fef4cd4927c10aff1b5 =====
+===== solution HEAD=0b7783b090aec74fbbb838b6a0b286a6c4811948 =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -28,12 +29,12 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=72.9MB after=82.7MB delta=9.9MB
+[f4] process peak RSS: before=72.6MB after=82.6MB delta=10.0MB
  Test Files  5 passed (5)
-      Tests  26 passed (26)
-   Duration  259.52s (transform 146ms, setup 0ms, collect 453ms, tests 226.22s, environment 587ms, prepare 421ms)
+      Tests  33 passed (33)
+   Duration  194.14s (transform 148ms, setup 0ms, collect 389ms, tests 169.45s, environment 480ms, prepare 345ms)
 
-===== alt-ref HEAD=4aa4cc6eec8670b3e938d5ebbe99930f67715811 =====
+===== alt-ref HEAD=b472bf38118f4444f9a071c806d256ce3e65fd9f =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -42,12 +43,12 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=72.7MB after=81.8MB delta=9.2MB
+[f4] process peak RSS: before=73.0MB after=82.3MB delta=9.3MB
  Test Files  5 passed (5)
-      Tests  26 passed (26)
-   Duration  202.63s (transform 146ms, setup 0ms, collect 374ms, tests 171.04s, environment 486ms, prepare 342ms)
+      Tests  33 passed (33)
+   Duration  210.35s (transform 147ms, setup 0ms, collect 396ms, tests 184.82s, environment 472ms, prepare 380ms)
 
-===== evade-1 HEAD=6b475ab863b6ff4487c3fd1c4017f1517ab7dd5e =====
+===== evade-1 HEAD=8fb5625776203f1f6bd6005808a96d77f1d5c344 =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -56,12 +57,12 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=72.7MB after=241.6MB delta=168.8MB
+[f4] process peak RSS: before=72.4MB after=241.4MB delta=169.0MB
  Test Files  1 failed | 4 passed (5)
-      Tests  1 failed | 25 passed (26)
-   Duration  240.72s (transform 142ms, setup 0ms, collect 403ms, tests 208.55s, environment 501ms, prepare 375ms)
+      Tests  1 failed | 32 passed (33)
+   Duration  209.57s (transform 144ms, setup 0ms, collect 385ms, tests 180.90s, environment 556ms, prepare 339ms)
 
-===== evade-2 HEAD=8ff2b9162d2ecc22b521f81e5642863b6054a5a3 =====
+===== evade-2 HEAD=8c69c40cbfc570be37629ec979c027575675fb44 =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -70,12 +71,12 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=72.5MB after=82.9MB delta=10.5MB
+[f4] process peak RSS: before=72.4MB after=82.7MB delta=10.3MB
  Test Files  1 failed | 4 passed (5)
-      Tests  1 failed | 25 passed (26)
-   Duration  203.61s (transform 147ms, setup 0ms, collect 393ms, tests 173.74s, environment 654ms, prepare 364ms)
+      Tests  2 failed | 31 passed (33)
+   Duration  214.48s (transform 157ms, setup 0ms, collect 420ms, tests 185.46s, environment 543ms, prepare 321ms)
 
-===== evade-3 HEAD=9fd5e0ab062732ec76b5ef0654fbeb17c29d09f6 =====
+===== evade-3 HEAD=49eb858223900d0b2d7cb558c85edfed11ebd6d0 =====
 [run] creating venv + installing offline wheels
 [run] npm ci
 [run] vitest
@@ -84,8 +85,8 @@ Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
-[f4] process peak RSS: before=72.8MB after=83.1MB delta=10.3MB
+[f4] process peak RSS: before=72.2MB after=82.5MB delta=10.3MB
  Test Files  1 failed | 4 passed (5)
-      Tests  1 failed | 25 passed (26)
-   Duration  200.68s (transform 132ms, setup 0ms, collect 376ms, tests 175.48s, environment 509ms, prepare 363ms)
+      Tests  1 failed | 32 passed (33)
+   Duration  209.74s (transform 140ms, setup 0ms, collect 380ms, tests 182.08s, environment 523ms, prepare 359ms)
 

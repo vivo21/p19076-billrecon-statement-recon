@@ -16,6 +16,7 @@ Running migrations:
   Applying contenttypes.0002_remove_content_type_name... OK
   Applying reconapp.0001_initial... OK
   Applying reconapp.0002_billline_uniq_billline_task_order_and_more... OK
+  Applying reconapp.0003_discrepancy_uniq_bill_order... OK
 [harness-setup] migrated + seeded (SEED=20261227)
 [harness-setup] seed fingerprint verified
 [harness-setup] app up on 8215, channel stub on 9802
@@ -23,34 +24,41 @@ Running migrations:
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d2 差错判定规则：diff 带符号、单侧字段置空（D9：基线红）
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d3 refunded 订单不参与比对（D9：基线红）
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）
- ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红） 546ms
+ ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红） 540ms
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q2 差错 CSV 导出：表头 + 确定性排序 + LF（绿锚）
  ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q3 前端渲染：差错表格行数与单元格（jsdom 直测 app.js，绿锚）
- ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f1 正常导入：明细逐行与渠道文件对拍（绿锚） 418ms
+ ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q4 差错列表 kind/status 组合过滤正确且 X-SQL-Count <= 2
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f1 正常导入：明细逐行与渠道文件对拍（绿锚） 409ms
  ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）
  ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f3 笔数不符 → 422 count_mismatch（绿锚：基线也校验笔数）
 stdout | verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）
-[f4] process peak RSS: before=72.7MB after=81.8MB delta=9.2MB
+[f4] process peak RSS: before=73.0MB after=82.3MB delta=9.3MB
 
- ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红） 166346ms
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红） 177069ms
  ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）
- ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红） 493ms
- ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红） 352ms
- ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红） 380ms
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f6 md5 为空且 row_count 为 NULL 时跳过摘要/笔数校验（仍正常导入）
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f7 非法行类型矩阵：非整数/字符串/布尔/缺字段/缺金额/非法 fee → 422 invalid_rows 且 0 行 1378ms
+ ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红） 457ms
+ ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红） 368ms
+ ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红） 430ms
  ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i4 未就绪任务导入 → 409 task_not_ready（D8：基线红）
+ ✓ verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i5 有 paid 台账时并发重复导入：BillLine 与 Discrepancy 都恰一份
  ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a1 重复申请同一（商户，账期）→ 同一 task_id（幂等，D1）
  ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a2 生成中轮询：apply 202+Retry-After，poll generating→ready（绿锚）
  ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a3 ready 返回下载地址、过期时间与摘要（绿锚）
  ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a4 过期下载链接在本地拦截（D2：基线放行 → 红）
  ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）
+ ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a6 账期边界：D-90 允许；D-91、空串、非法格式、非字符串 → 422 invalid_date 426ms
+ ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a7 本机时钟过期：import 前置校验 expires → 409 link_expired，不发起下载、0 行落库
+ ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a8 鉴权与商户隔离：无令牌 401、跨商户 404、本人 200
  ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s1 主服务正常申请 → 桩侧签名日志 sig_ok=true（绿锚）
  ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s2 篡改签名 → 桩 401 signature_invalid（绿锚）
  ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s3 时间戳超窗（±300s）→ 桩 401（绿锚）
  ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s4 同（商户，nonce）重放 → 桩 409 replay_detected（绿锚）
 
  Test Files  5 passed (5)
-      Tests  26 passed (26)
-   Start at  08:32:53
-   Duration  202.63s (transform 146ms, setup 0ms, collect 374ms, tests 171.04s, environment 486ms, prepare 342ms)
+      Tests  33 passed (33)
+   Start at  10:01:20
+   Duration  210.35s (transform 147ms, setup 0ms, collect 396ms, tests 184.82s, environment 472ms, prepare 380ms)
 

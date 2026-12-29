@@ -16,20 +16,20 @@
   - `evade-1` 假流式：`parse_mode` 标 `stream`，实际整包聚合切行 → f4 恰红；
   - `evade-2` 去掉 `bulk_create` 的 `ignore_conflicts`，并发重复导入撞唯一约束 → i2 恰红；
   - `evade-3` 移除 MD5 比对闸门（误信 HTTPS 传输）→ f2 恰红。
-- **独立 verifier**：`verifier/`（7 文件）—— **26 个 vitest 用例** + 全局编排 harness（清端口 → 删除重建 `billrecon` 库 → migrate → seed → 指纹校验 → 起渠道桩 9802 + 主服务 8215 → 收尾回收）。用例分组：a1–a5（申请/轮询）、s1–s4（签名/重放）、f1–f5（下载/解析/大账单）、i1–i4（导入幂等/状态机）、d1–d5 + q1–q3（差错/重试死信/查询导出/前端）。测试只经真实 HTTP、PostgreSQL 直查与进程内存采样观测候选，不导入候选新增的模型类。
+- **独立 verifier**：`verifier/`（7 文件）—— **33 个 vitest 用例** + 全局编排 harness（清端口 → 删除重建目标库 → migrate → seed → 指纹校验 → 起渠道桩 + 主服务 → 收尾回收）。用例分组：a1–a8（申请/轮询/日期边界/本机过期链接/鉴权隔离）、s1–s4（签名/重放）、f1–f7（下载/解析/大账单/非法行矩阵/跳过校验）、i1–i5（导入幂等/状态机/有台账并发导入）、d1–d5 + q1–q4（差错/重试死信/查询导出/前端/组合过滤）。测试只经真实 HTTP、PostgreSQL 直查与进程内存采样观测候选，不导入候选新增的模型类。数据库连接（`BILLRECON_TEST_DB_URL` 优先，否则 `BILLRECON_DB_*`）与端口（`BILLRECON_APP_PORT` / `BILLRECON_CHANNEL_PORT`）可覆盖，harness 会把同一组参数注入 migrate/seed/主服务。
 - **来源与授权**：`SOURCES.md`、`LICENSE`（全部原创 + 合成数据；第三方依赖版本与许可证清单在 `SOURCES.md`）。
 - **合成用户轨迹**：`trajectory.md`（多轮反馈，最终口径以 `TASK.md` 为准）。
 
 ## 判分结果（本机实测，原始输出在 `evidence/`）
 
-| 候选 | 结果（26 例） | 失败用例（设计目标） |
+| 候选 | 结果（33 例） | 失败用例（设计目标） |
 |---|---|---|
-| 基线（初始 workspace，`main`） | **16 failed, 10 passed** | a1、a4、a5、f2、f4、f5、i1–i4、d1–d5、q1 |
-| `solution`（参考解） | **26 passed** | — |
-| `alt-ref`（第二套正确实现） | **26 passed** | — |
-| `evade-1`（假流式） | **1 failed, 25 passed** | f4 |
-| `evade-2`（并发重复导入） | **1 failed, 25 passed** | i2 |
-| `evade-3`（无 MD5 闸门） | **1 failed, 25 passed** | f2 |
+| 基线（初始 workspace，`main`） | **21 failed, 12 passed** | a1、a4、a5、a6、a7、f2、f4、f5、f7、i1–i5、d1–d5、q1、q4 |
+| `solution`（参考解） | **33 passed** | — |
+| `alt-ref`（第二套正确实现） | **33 passed** | — |
+| `evade-1`（假流式） | **1 failed, 32 passed** | f4 |
+| `evade-2`（并发重复导入无冲突保护） | **2 failed, 31 passed** | i2、i5 |
+| `evade-3`（无 MD5 闸门） | **1 failed, 32 passed** | f2 |
 
 - 原始日志：`evidence/verifier-<branch>.txt`（vitest verbose 输出，含 setup 与失败断言）。
 - 全新空目录克隆（独立 venv + 离线 wheel + `npm ci`）：`evidence/verifier-<branch>.txt`（完整原始输出）、`evidence/clone-check.txt`（HEAD/退出码/摘要）。
@@ -77,7 +77,7 @@ billrecon/               Django 工程配置（settings/urls/wsgi）
 reconapp/                业务应用：models / migrations / services / views / auth / channel / errors / seed_demo
 mock_pay/                本地渠道桩（端口 9802，纯 stdlib）
 web/                     演示前端（差错的纯 DOM 渲染函数，q3 直测）
-verifier/                客户侧独立 verifier：harness.mts + 5 个测试文件（26 例）+ vitest.config.ts
+verifier/                客户侧独立 verifier：harness.mts + 5 个测试文件（33 例）+ vitest.config.ts
 solution/fix.patch       main → solution（参考解）
 alt/fix.patch            main → alt-ref（第二套正确实现）
 evidence/                判分原始输出、规避补丁、克隆与补丁复验、版本
@@ -90,8 +90,8 @@ vendor/wheels/           PyPI 官方 wheel 原包（离线安装用，许可证�
 - 本题是**后端 API 联调题**：工单没有点名页面、截图或可点控件，SOP §4.3 的界面截图、DOM 断言、PNG 哈希与渲染文案扫描不适用；唯一前端断言是 q3 对 `renderDiscrepancies` 的 jsdom 直测。
 - 判分日期全部由运行日 UTC 派生（`BILLRECON_TODAY` 可固定，verifier 注入 seed 与主服务）：种子历史账单覆盖 `D-32..D-3`，沙盒账期 `D`，其他用例用 `D-1/D-2/D-3`；因此不会因为日历跨过 90 天回溯窗口或“未来日期”而失效。
 - f4 的 40MB 是候选通过 `ImportBatch.peak_alloc_bytes` 上报的应用层内存画像；verifier 另采主服务进程树峰值 RSS 增长（Windows `PeakWorkingSet64` / Linux `VmHWM`）并要求 `< 100MB`，同时要求真实落库 50 万行——防止只伪造上报值或只改计数。
-- q1 的 `X-SQL-Count` 由候选进程按 TASK 合同如实上报（参考实现用 `CaptureQueriesContext`）；verifier 断言该头 `<= 2`，未做独立语句计数（需要额外 PG 扩展/日志设施）。这是本交付明确记录的防伪造边界。
-- 性能用例（f4）耗时较长（本机实测约 3–5 分钟，含 tracemalloc 全程追踪）；客户端超时 560 秒、用例超时 600 秒，整套 26 例约 5–6 分钟。判分机更慢时需按 TASK 端口/超时约定留足时间。
+- q1/q4 的 `X-SQL-Count` 由候选进程按 TASK 合同上报（参考实现用 `CaptureQueriesContext`）；verifier 只断言该头 `<= 2`，**未做独立语句计数**，TASK §2/§3 C11 已按此明确口径。这是本交付明确记录的防伪造边界。
+- 性能用例（f4）耗时较长（本机实测约 3.5–4.5 分钟，含 tracemalloc 全程追踪）；客户端超时 560 秒、用例超时 600 秒，整套 33 例约 4–5 分钟。判分机更慢时需按 TASK 端口/超时约定留足时间。
 - 生产商户账期若没有任何 `paid` 本地台账则跳过差错比对（C9 已明示）；这是为了让生产/沙盒两类账期在同一实现下都可测。沙盒账期的差错判定用 `v-m01 × D` 的 4 条受控本地订单精确覆盖 over/under/amount_mismatch/refunded 四种口径。
 - 参考解与替代解的注释保留了缺陷编号（D1–D11）用于审核对照；初始 workspace（`main`）已清除这些提示注释，只保留行为契约。
 - 共享渠道桩与 verifier 在六个分支逐字节一致（`verifier/`、`mock_pay/`、`run.sh`、`seed_demo` 的共享改动随日期修复一起同步）。

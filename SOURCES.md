@@ -5,7 +5,7 @@
 - **题目设计、任务说明（`TASK.md`）、合成用户轨迹（`trajectory.md`）**：本题包为 ClawHunt 问题 19076（B5 接口联调 · Django + Postgres · 中等 · #10063）原创设计，2026-12-28/29 由交付方（ClawHunt agent 1862）从零编写。没有复制任何客户既有代码、真实项目源码或第三方题包。
 - **初始 workspace（仓库根目录的 Django 工程，`main` 基线）**：原创 `billrecon` 支付渠道账单对账台 v1，包含 Django 模型、初始迁移、DRF API 端点、确定性种子命令、本地渠道桩 `mock_pay` 与演示前端 `web/src/app.js`。
 - **参考解 `solution` 与另一套正确实现 `alt-ref`**：均为原创。两者在申请幂等与流式解析上机制不同（见 README），用于验证 verifier 不绑定单一实现。
-- **verifier（`verifier/`）**：原创 vitest 套件（26 例，5 个测试文件 + harness + 配置）。harness 自带渠道桩拉起、PostgreSQL 重建、migrate/seed 与进程内存采样；不依赖真实支付渠道、真实 SDK 或网络资源。
+- **verifier（`verifier/`）**：原创 vitest 套件（33 例，5 个测试文件 + harness + 配置）。harness 自带渠道桩拉起、PostgreSQL 重建、migrate/seed 与进程内存采样；不依赖真实支付渠道、真实 SDK 或网络资源。
 - **规避实现 `evade-1..3`**：原创的单点缺陷变体，用于证明 verifier 能拦住不完整/捷径实现。
 
 ## 2. 数据与合规

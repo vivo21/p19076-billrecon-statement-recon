@@ -139,7 +139,8 @@ describe("f 组·下载与解析", () => {
 
         // 独立内存采样：候选自报的 peak_alloc_bytes 可能被伪造，这里同时读
         // 主服务进程的峰值 RSS（Windows PeakWorkingSet64 / Linux VmHWM），
-        // 断言这次 50 万行导入带来的峰值增长 < 250MB。
+        // 断言这次 50 万行导入带来的峰值增长 < 100MB（正确流式实现实测约 10MB，
+        // 整包聚合的 evade-1 实测约 169MB，基线约 670MB）。
         const pid = appPid();
         const rssBefore = pid === null ? null : processPeakRssBytes(pid);
         // 500k 行导入耗时长（本机实测约 226s，含 tracemalloc 全程追踪）：
@@ -193,7 +194,7 @@ describe("f 组·下载与解析", () => {
         );
         expect(lineCount).toBe(500000);
 
-        if (rssDelta !== null) expect(rssDelta).toBeLessThan(250 * 1024 * 1024);
+        if (rssDelta !== null) expect(rssDelta).toBeLessThan(100 * 1024 * 1024);
       } finally {
         await channelCtl("/channel/__reset").catch(() => undefined);
       }

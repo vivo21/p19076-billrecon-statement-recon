@@ -1,0 +1,91 @@
+p19076 fresh-clone verification @ 2026-12-29 (Asia/Shanghai)
+
+Each branch was cloned into its own fresh empty directory with:
+  git clone --no-hardlinks --single-branch --branch <branch> <repo> <dir>
+then `bash run.sh` (self-created venv + offline vendor/wheels, npm ci when node_modules absent).
+Python: 3.13.14; Node: 24.12.0; npm: 10.9.4; PostgreSQL: 17.6 @ 127.0.0.1:5433.
+
+===== main HEAD=839bd407cc308a25922c77b08e97f4ed137b69d7 =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=70.6MB after=739.1MB delta=668.5MB
+ Test Files  4 failed | 1 passed (5)
+      Tests  16 failed | 10 passed (26)
+   Duration  80.15s (transform 141ms, setup 0ms, collect 387ms, tests 52.01s, environment 514ms, prepare 368ms)
+
+===== solution HEAD=3b7802151b80d2ade5279fef4cd4927c10aff1b5 =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=72.9MB after=82.7MB delta=9.9MB
+ Test Files  5 passed (5)
+      Tests  26 passed (26)
+   Duration  259.52s (transform 146ms, setup 0ms, collect 453ms, tests 226.22s, environment 587ms, prepare 421ms)
+
+===== alt-ref HEAD=4aa4cc6eec8670b3e938d5ebbe99930f67715811 =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=72.7MB after=81.8MB delta=9.2MB
+ Test Files  5 passed (5)
+      Tests  26 passed (26)
+   Duration  202.63s (transform 146ms, setup 0ms, collect 374ms, tests 171.04s, environment 486ms, prepare 342ms)
+
+===== evade-1 HEAD=6b475ab863b6ff4487c3fd1c4017f1517ab7dd5e =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=72.7MB after=241.6MB delta=168.8MB
+ Test Files  1 failed | 4 passed (5)
+      Tests  1 failed | 25 passed (26)
+   Duration  240.72s (transform 142ms, setup 0ms, collect 403ms, tests 208.55s, environment 501ms, prepare 375ms)
+
+===== evade-2 HEAD=8ff2b9162d2ecc22b521f81e5642863b6054a5a3 =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=72.5MB after=82.9MB delta=10.5MB
+ Test Files  1 failed | 4 passed (5)
+      Tests  1 failed | 25 passed (26)
+   Duration  203.61s (transform 147ms, setup 0ms, collect 393ms, tests 173.74s, environment 654ms, prepare 364ms)
+
+===== evade-3 HEAD=9fd5e0ab062732ec76b5ef0654fbeb17c29d09f6 =====
+[run] creating venv + installing offline wheels
+[run] npm ci
+[run] vitest
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+[f4] process peak RSS: before=72.8MB after=83.1MB delta=10.3MB
+ Test Files  1 failed | 4 passed (5)
+      Tests  1 failed | 25 passed (26)
+   Duration  200.68s (transform 132ms, setup 0ms, collect 376ms, tests 175.48s, environment 509ms, prepare 363ms)
+

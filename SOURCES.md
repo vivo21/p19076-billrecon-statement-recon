@@ -12,7 +12,7 @@
 
 - 全部业务数据（商户名、渠道商户号、订单号、金额、账单行、差错、死信）均为**虚构合成数据**，由 `seed_demo` 以固定随机种子确定性生成；不含任何真实生产数据、真实客户名称、个人隐私或有效凭证。
 - 商户名「云岭优品」「星辰餐饮」「履约行车」为虚构名称；`m01`–`m03`、`v-m01`–`v-m03`、`vlocal-*` 等均为合成标识符。
-- `mock_pay/server.py` 中的信道共享密钥 `ch-synthetic-shared-key-20261227`、主服务 `settings.py` 中的 Django `SECRET_KEY` 默认值、PostgreSQL 口令 `clawhunt123`、商户 Bearer 令牌（`sha256(SEED|code)` 派生）全部是本机判分/开发用的**合成常量**，不是任何真实系统的凭据，也不具备访问外部系统的能力。TASK 已要求生产使用环境变量覆盖。
+- `mock_pay/server.py` 中的渠道共享密钥 `ch-synthetic-shared-key-20261227`、主服务 `settings.py` 中的 Django `SECRET_KEY` 默认值、PostgreSQL 口令 `clawhunt123`、商户 Bearer 令牌（`sha256(SEED|code)` 派生）全部是本机判分/开发用的**合成常量**，不是任何真实系统的凭据，也不具备访问外部系统的能力。TASK 已要求生产使用环境变量覆盖。
 - 本题包不包含任何 ClawHunt API key、GitHub token 或平台凭证；交付仓库与证据文件中也不含这些内容。
 - 未使用外部语料（无第三方数据集、无公开语料入库）。
 

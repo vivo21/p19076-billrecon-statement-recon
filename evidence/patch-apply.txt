@@ -1,0 +1,34 @@
+p19076 patch apply check @ 2026-12-29
+source main HEAD = 343ae84cd9b3cc03e220d47b6b91dad7af306fc2
+patchcheck clone HEAD = 343ae84cd9b3cc03e220d47b6b91dad7af306fc2
+
+=== solution/fix.patch -> solution ===
+git apply --check: rc=0
+git apply: rc=0
+applied reconapp tree = 1c7381c8aa11f59cbfc709858521096fe14de6c0
+branch  reconapp tree = 1c7381c8aa11f59cbfc709858521096fe14de6c0  MATCH=True
+
+=== alt/fix.patch -> alt-ref ===
+git apply --check: rc=0
+git apply: rc=0
+applied reconapp tree = ecdeeca3fe133a0e6b3accc5001799b24ed577f8
+branch  reconapp tree = ecdeeca3fe133a0e6b3accc5001799b24ed577f8  MATCH=True
+
+=== evidence/evasion/evade-1.patch -> evade-1 ===
+git apply --check: rc=0
+git apply: rc=0
+applied reconapp tree = 61678c28fa1b23b35e0b65a088173d5b1cd3f3ec
+branch  reconapp tree = 61678c28fa1b23b35e0b65a088173d5b1cd3f3ec  MATCH=True
+
+=== evidence/evasion/evade-2.patch -> evade-2 ===
+git apply --check: rc=0
+git apply: rc=0
+applied reconapp tree = 6345060c170e0ddea125a84a0bfdc5e2aa13df5d
+branch  reconapp tree = 6345060c170e0ddea125a84a0bfdc5e2aa13df5d  MATCH=True
+
+=== evidence/evasion/evade-3.patch -> evade-3 ===
+git apply --check: rc=0
+git apply: rc=0
+applied reconapp tree = 4a44723d2e0a1cd1de58592690ef330beddf05ce
+branch  reconapp tree = 4a44723d2e0a1cd1de58592690ef330beddf05ce  MATCH=True
+

@@ -1,0 +1,29 @@
+p19076 billrecon evidence/versions.txt @ 2026-12-29 (Asia/Shanghai)
+
+== Python (repo .venv) ==
+Python 3.13.14
+asgiref==3.14.0
+Django==5.1.15
+djangorestframework==3.16.1
+psycopg==3.3.11
+psycopg-binary==3.3.11
+sqlparse==0.6.1
+tzdata==2026.6
+waitress==3.0.2
+
+== Node / npm ==
+node v24.12.0
+
+== PostgreSQL ==
+PostgreSQL 17.6 on x86_64-windows, compiled by msvc-19.44.35213, 64-bit
+
+== npm direct dependencies (installed) ==
+vitest 2.1.9 license=MIT
+jsdom 25.0.1 license=MIT
+pg 8.23.1 license=MIT
+typescript 5.9.3 license=Apache-2.0
+@types/node 22.20.8 license=MIT
+@types/pg 8.23.1 license=MIT
+
+== git ==
+343ae84cd9b3cc03e220d47b6b91dad7af306fc2

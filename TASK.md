@@ -1,17 +1,17 @@
 # billrecon 支付渠道账单对账台 · 接口联调任务（Django + PostgreSQL · 中等）
 
-> 形态：既有项目内的接口联调　｜　难度：中等　｜　本题包包含：任务说明（本文件）、初始 workspace（仓库根目录，git 分支 `main`）、参考解（分支 `solution` 与 `solution/fix.patch`）、另一套正确实现（分支 `alt-ref` 与 `alt/fix.patch`）、规避实现（分支 `evade-1..3` 与 `evidence/evasion/evade-*.patch`）、独立 verifier（`verifier/`）。
+> 形态：既有项目内的接口联调　｜　难度：中等　｜　本题包包含：任务说明（本文件）、初始 workspace（解题者分支 `solver`；交付仓库 `main` 根目录也保留同一份基线代码）、参考解（分支 `solution` 与 `solution/fix.patch`）、另一套正确实现（分支 `alt-ref` 与 `alt/fix.patch`）、规避实现（分支 `evade-1..3` 与 `evidence/evasion/evade-*.patch`）、独立 verifier（`verifier/`）。
 
 ## 1. 你的工作区与环境
 
-初始 workspace 是本仓库根目录的 Django 工程（`manage.py`、`billrecon/`、`reconapp/`、`mock_pay/`、`web/`）。请只修改 `reconapp/` 下的业务代码与迁移（确有必要时也可修复 `web/src/app.js`）；`verifier/`、`mock_pay/`、`run.sh`、`package.json`、`package-lock.json` 与 `seed_demo` 的计数口径不属于可改范围，判分使用客户侧的独立 verifier 与独立渠道桩进程。
+初始 workspace 是 Django 工程（`manage.py`、`billrecon/`、`reconapp/`、`mock_pay/`、`web/`）。做题时请使用 `solver` 分支：它只含本文件与初始工程，不含参考解、verifier 或它们的提交历史。交付仓库的 `main` 根目录保留同一份基线代码，同时带交付文档、verifier 与参考补丁供审核。请只修改 `reconapp/` 下的业务代码与迁移（确有必要时也可修复 `web/src/app.js`）；`mock_pay/` 与 `seed_demo` 的计数口径不属于可改范围，判分使用客户侧的独立 verifier、独立渠道桩进程与独立副本。
 
 环境：
 
 - Python 3.10+（判分环境 Python 3.13）；依赖见 `requirements.txt`：Django 5.1.15、djangorestframework 3.16.1、psycopg[binary] 3.3.11、waitress 3.0.2、tzdata 2026.6。
 - 数据库必须是 PostgreSQL（判分环境 17.6）。连接参数都有默认值，可用环境变量覆盖：`BILLRECON_DB_NAME`（默认 `billrecon`）、`BILLRECON_DB_USER`（默认 `postgres`）、`BILLRECON_DB_PASSWORD`（默认 `clawhunt123`）、`BILLRECON_DB_HOST`（默认 `127.0.0.1`）、`BILLRECON_DB_PORT`（默认 `5433`）。默认口令是本机判分用的合成常量，不是真实凭证。
 - 渠道桩地址 `BILLRECON_CHANNEL_BASE`（默认 `http://127.0.0.1:9802`）；签名共享密钥 `BILLRECON_CHANNEL_SECRET`（默认 `ch-synthetic-shared-key-20261227`，合成常量）；令牌种子 `BILLRECON_SEED`（默认 `20261227`）。
-- 判分基准日 `BILLRECON_TODAY`（`YYYY-MM-DD`，缺省为运行日 UTC）：verifier 会把同一个值注入 `seed_demo` 与主服务；种子数据的日期与判分用例的账期都由它派生。
+- 判分基准日 `BILLRECON_TODAY`（`YYYY-MM-DD`，缺省为运行日 UTC）：verifier 会把同一个值写入 `seed_demo` 与主服务进程的环境变量；种子数据的日期与判分用例的账期都由它派生。初始实现的账期范围校验按服务器当前 UTC 日计算，与 harness 的 TODAY 在同一轮判分内处于同一 UTC 日。
 - 判分固定使用端口 8215（主服务）与 9802（渠道桩），判分前必须空闲；数据库会被 verifier 删除并重建。
 - 在仓库根目录可执行：
 
@@ -20,8 +20,9 @@ python manage.py migrate
 python manage.py seed_demo --seed 20261227
 python -m mock_pay 9802
 python manage.py runserver 127.0.0.1:8215 --noreload
-bash run.sh          # 判分（建 venv 离线装 wheel、npx/npm 装前端判分依赖、跑 vitest 26 例）
 ```
+
+客户侧判分入口为 `bash run.sh`（在带 verifier 与 `package.json` 的交付/判分工作区执行；解题者分支不包含它）。
 
 ## 2. 现状（v1，初始 workspace 的行为）
 
@@ -41,7 +42,7 @@ bash run.sh          # 判分（建 venv 离线装 wheel、npx/npm 装前端判�
 | `Discrepancy` | `reconapp_discrepancy` | `merchant`、`bill_date`、`kind`（`over/under/amount_mismatch`）、`channel_order_no`、`local_order_no`、`channel_amount_cents`、`local_amount_cents`、`diff_cents`、`status`（`open/resolved`） |
 | `DeadJob` | `reconapp_deadjob` | `kind`（`sync/import`）、`task`、`merchant`、`attempts`、`max_attempts`（默认 5）、`last_error`、`status`（`queued/dead`） |
 
-金额一律是「分」为单位的整数（BigInteger），禁止 float；账单/下单日期是 `date`，时间戳是带时区的 `timestamptz`（`USE_TZ=True`，存 UTC）。`mark` 两个金额字段在单侧缺失时必须为 `NULL`，订单号缺失侧必须为空字符串 `""`。
+金额一律是「分」为单位的整数（BigInteger），禁止 float；账单/下单日期是 `date`，时间戳是带时区的 `timestamptz`（`USE_TZ=True`，存 UTC）。`Discrepancy` 的两个金额字段在单侧缺失时必须为 `NULL`，订单号缺失侧必须为空字符串 `""`。
 
 已上线端点：
 
@@ -103,7 +104,7 @@ bash run.sh          # 判分（建 venv 离线装 wheel、npx/npm 装前端判�
 - 必须逐块解压、逐行解析，不得把整个解压后明文或全部行对象同时聚合在内存里；
 - 成功导入后 `ImportBatch.parse_mode = "stream"`，`peak_alloc_bytes > 0` 且 `< 40 * 1024 * 1024`（40MB），`total_bytes_read` 为解压后明文字节数，`total_rows` 等于实际行数（50 万），`imported_rows` 等于实际落库行数；
 - 50 万行必须真实落库为 50 万条 `BillLine`，每行 `channel_order_no` 唯一；
-- 服务端进程在导入期间的峰值内存增长也必须保持有界（判分同时采样主服务进程的峰值 RSS 增长，详见 §6）。
+- 服务端进程在导入期间的峰值内存增长也必须保持有界：判分同时采样主服务进程树的峰值 RSS 增长，要求 `< 100MB`（详见 §6）。候选自报的 `peak_alloc_bytes` 与独立 RSS 采样必须同时满足。
 
 ### C5 摘要与笔数校验
 
@@ -205,7 +206,7 @@ bash run.sh          # 判分（建 venv 离线装 wheel、npx/npm 装前端判�
 
 1. global setup 清扫 8215/9802 端口 → 删除并重建 `billrecon` 数据库 → `manage.py migrate` → `seed_demo --seed 20261227` → 校验种子计数指纹 → 启动渠道桩 9802 与主服务 8215；
 2. 通过真实 HTTP 与 PostgreSQL 直查逐例验证 C1–C11，覆盖正确性、边界、并发、故障注入与内存/查询预算；
-3. `f4` 大账单用例同时断言：`parse_mode="stream"`、`peak_alloc_bytes` 在 `(0, 40MB)`、`total_rows=500000`、实际落库 `BillLine` 恰 500000 行，并采样主服务进程的峰值 RSS 增长（防止只伪造上报值）；
+3. `f4` 大账单用例同时断言：`parse_mode="stream"`、`peak_alloc_bytes` 在 `(0, 40MB)`、`total_rows=500000`、实际落库 `BillLine` 恰 500000 行，并采样主服务进程树的峰值 RSS 增长 `< 100MB`（防止只伪造上报值或只改计数）；
 4. 用例分布：`01-apply-poll.test.mts` 5 例（a1–a5）、`02-signature-replay.test.mts` 4 例（s1–s4）、`03-download-parse.test.mts` 5 例（f1–f5）、`04-import-idempotent.test.mts` 4 例（i1–i4）、`05-discrepancy-retry-query.test.mts` 8 例（d1–d5、q1–q3）。
 
 判分以 verifier 的逐例结果为准：全部 26 例通过才算完整实现；基线（未修改的初始 workspace）存在不满足 C1–C11 的行为，会在对应用例上失败；任何用例失败时 `vitest` 退出码非 0。
@@ -218,11 +219,4 @@ bash run.sh          # 判分（建 venv 离线装 wheel、npx/npm 装前端判�
 - 不得修改 `verifier/`、`mock_pay/`、`run.sh`、`package.json`、`package-lock.json` 与 `seed_demo` 的计数口径；判分使用独立副本。
 - 所有环境相关值（数据库连接、渠道地址/密钥、种子、基准日）必须来自环境变量，不得写死。
 - 既有行为回归：`q2`（CSV 导出格式/排序/LF）、`q3`（前端渲染 10 列与 `—`）、a2/a3（轮询语义）、s1–s4（签名/重放）、f1/f3（导入/笔数）必须保持通过。
-- 交付形态：修改后的 `reconapp/`（含必要迁移）与必要说明；参考解与替代解分别见 `solution`/`alt-ref` 分支。
-
-## 8. 参考实现与证据入口（仅交付包/审核可见）
-
-- 参考解：分支 `solution`（`solution/fix.patch`）—— `(merchant,bill_date)` 与 `(task,channel_order_no)` 唯一约束 + 先查后插/冲突回读；临时文件 + `gzip` 逐块流式解析 + `tracemalloc` 峰值计量；MD5/笔数/坏行统一事务回滚；导入事务内联差错比对；`sync` 按 429/5xx 分类重试与死信；`select_related` 消 N+1。
-- 另一套正确实现：分支 `alt-ref`（`alt/fix.patch`）—— 幂等改唯一约束插入优先、流式改行迭代器，其余语义等价。
-- 规避实现：`evade-1`（假流式：接口标 `stream`、整包聚合切行，f4 恰红）、`evade-2`（去掉 `ignore_conflicts`，并发重复导入撞唯一约束，i2 恰红）、`evade-3`（移除 MD5 比对闸门，f2 恰红）。
-- 判分账、原始输出与复现命令见 `README.md`、`EVIDENCE.md`、`SELF-CHECK.md` 与 `evidence/`。
+- 交付形态：修改后的 `reconapp/`（含必要迁移）与必要说明；判分使用客户侧独立 verifier 副本，参考解与替代解由交付方单独保管。

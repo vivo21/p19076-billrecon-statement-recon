@@ -1,0 +1,364 @@
+[run] creating venv + installing offline wheels
+[run] npm ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 120 packages in 5s
+[run] vitest
+
+ RUN  v2.1.9 D:/ClawHunt/deliverables/_p19076-clone-final/main
+
+[harness-setup] ports 8215/9802 free
+[harness-setup] database billrecon recreated
+Operations to perform:
+  Apply all migrations: contenttypes, reconapp
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying reconapp.0001_initial... OK
+[harness-setup] migrated + seeded (SEED=20261227)
+[harness-setup] seed fingerprint verified
+[harness-setup] app up on 8215, channel stub on 9802
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d1 导入后差错表落行：over/mismatch/under 各 1（D9：基线红）
+   → expected undefined to be 1 // Object.is equality
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d2 差错判定规则：diff 带符号、单侧字段置空（D9：基线红）
+   → Cannot read properties of undefined (reading 'channel_order_no')
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d3 refunded 订单不参与比对（D9：基线红）
+   → expected +0 to be 3 // Object.is equality
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）
+   → expected 502 to be 429 // Object.is equality
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红） 388ms
+   → expected 'poll_failed' to be 'dead_lettered' // Object.is equality
+ × verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）
+   → expected +0 to be 3 // Object.is equality
+ ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q2 差错 CSV 导出：表头 + 确定性排序 + LF（绿锚）
+ ✓ verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q3 前端渲染：差错表格行数与单元格（jsdom 直测 app.js，绿锚）
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f1 正常导入：明细逐行与渠道文件对拍（绿锚） 400ms
+ × verifier/03-download-parse.test.mts > f 组·下载与解析 > f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）
+   → expected 200 to be 422 // Object.is equality
+ ✓ verifier/03-download-parse.test.mts > f 组·下载与解析 > f3 笔数不符 → 422 count_mismatch（绿锚：基线也校验笔数）
+stdout | verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）
+[f4] process peak RSS: before=70.6MB after=739.1MB delta=668.5MB
+
+ × verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红） 47984ms
+   → expected 'load_all' to be 'stream' // Object.is equality
+ × verifier/03-download-parse.test.mts > f 组·下载与解析 > f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）
+   → expected 200 to be 422 // Object.is equality
+ × verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红） 352ms
+   → expected undefined to be true // Object.is equality
+ × verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红） 322ms
+   → expected 396 to be 198 // Object.is equality
+ × verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红）
+   → expected 200 to be 422 // Object.is equality
+ × verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i4 未就绪任务导入 → 409 task_not_ready（D8：基线红）
+   → expected 200 to be 409 // Object.is equality
+ × verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a1 重复申请同一（商户，账期）→ 同一 task_id（幂等，D1）
+   → expected 202 to be 200 // Object.is equality
+ ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a2 生成中轮询：apply 202+Retry-After，poll generating→ready（绿锚）
+ ✓ verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a3 ready 返回下载地址、过期时间与摘要（绿锚）
+ × verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a4 过期下载链接在本地拦截（D2：基线放行 → 红）
+   → expected 502 to be 409 // Object.is equality
+ × verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）
+   → expected 202 to be 422 // Object.is equality
+ ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s1 主服务正常申请 → 桩侧签名日志 sig_ok=true（绿锚）
+ ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s2 篡改签名 → 桩 401 signature_invalid（绿锚）
+ ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s3 时间戳超窗（±300s）→ 桩 401（绿锚）
+ ✓ verifier/02-signature-replay.test.mts > s 组·签名与重放（六分支绿锚） > s4 同（商户，nonce）重放 → 桩 409 replay_detected（绿锚）
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a1 重复申请同一（商户，账期）→ 同一 task_id（幂等，D1）
+AssertionError: expected 202 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 202
+
+ ❯ verifier/01-apply-poll.test.mts:40:23
+     38|     const r2 = await applyBill("m02", SANDBOX_DATE);
+     39|     // 参考解：幂等命中返回旧任务（200 + 同 task_id）；基线：落新行 → …
+     40|     expect(r2.status).toBe(200);
+       |                       ^
+     41|     expect((r2.json() as { task_id: string }).task_id).toBe(tid1);
+     42|     expect((r2.json() as { idempotent: boolean }).idempotent).toBe(tru…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯
+
+ FAIL  verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a4 过期下载链接在本地拦截（D2：基线放行 → 红）
+AssertionError: expected 502 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 502
+
+ ❯ verifier/01-apply-poll.test.mts:115:24
+    113|         body: { download_url: url },
+    114|       });
+    115|       expect(r.status).toBe(409);
+       |                        ^
+    116|       expect((r.json() as { code: string }).code).toBe("link_expired");
+    117|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯
+
+ FAIL  verifier/01-apply-poll.test.mts > a 组·申请与轮询 > a5 未来日期与超 90 天回溯 → 422（D3：基线只拦格式 → 红）
+AssertionError: expected 202 to be 422 // Object.is equality
+
+- Expected
++ Received
+
+- 422
++ 202
+
+ ❯ verifier/01-apply-poll.test.mts:127:27
+    125|       body: { bill_date: FUTURE_DATE },
+    126|     });
+    127|     expect(future.status).toBe(422);
+       |                           ^
+    128|     expect((future.json() as { code: string }).code).toBe("invalid_dat…
+    129| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯
+
+ FAIL  verifier/03-download-parse.test.mts > f 组·下载与解析 > f2 MD5 不符 → 422 md5_mismatch（D5：基线不校验 → 红）
+AssertionError: expected 200 to be 422 // Object.is equality
+
+- Expected
++ Received
+
+- 422
++ 200
+
+ ❯ verifier/03-download-parse.test.mts:94:24
+     92|       // 桩已把 md5 污染为全 0；文件本身正常
+     93|       const r = await importBill("m03", tid);
+     94|       expect(r.status).toBe(422);
+       |                        ^
+     95|       expect((r.json() as { code: string }).code).toBe("md5_mismatch");
+     96|       // 摘要不符：一条明细都不许落
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯
+
+ FAIL  verifier/03-download-parse.test.mts > f 组·下载与解析 > f4 50 万行大账单（明文约 42MB）：流式解析峰值 < 40MB（D4：基线整包 → 红；evade-1 整包 → 红）
+AssertionError: expected 'load_all' to be 'stream' // Object.is equality
+
+Expected: "stream"
+Received: "load_all"
+
+ ❯ verifier/03-download-parse.test.mts:182:30
+    180|         // 参考解：stream 模式 + 峰值上报；基线 load_all 且 peak=0（红…
+    181|         // evade-1 声明 stream 但整包聚合 → peak 超阈（红）。
+    182|         expect(b.parse_mode).toBe("stream");
+       |                              ^
+    183|         expect(Number(b.peak)).toBeGreaterThan(0);
+    184|         expect(Number(b.peak)).toBeLessThan(40 * 1024 * 1024);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯
+
+ FAIL  verifier/03-download-parse.test.mts > f 组·下载与解析 > f5 坏行 → 整单回滚，0 行落库（D7：基线跳过坏行插好行 → 红）
+AssertionError: expected 200 to be 422 // Object.is equality
+
+- Expected
++ Received
+
+- 422
++ 200
+
+ ❯ verifier/03-download-parse.test.mts:226:24
+    224| 
+    225|       const r = await importBill("m02", tid);
+    226|       expect(r.status).toBe(422);
+       |                        ^
+    227|       expect((r.json() as { code: string }).code).toBe("invalid_rows");
+    228|       const n = await sqlOne(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯
+
+ FAIL  verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红）
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected: 
+true
+
++ Received: 
+undefined
+
+ ❯ verifier/04-import-idempotent.test.mts:51:30
+     49|     expectStatus(second, 200, "i1 二次 import");
+     50|     const sbody = second.json() as { idempotent?: boolean; imported_ro…
+     51|     expect(sbody.idempotent).toBe(true);
+       |                              ^
+     52|     expect(sbody.imported_rows).toBe(rowCount);
+     53| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯
+
+ FAIL  verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i2 并发重复导入 → 明细恰一份（D6：基线/evade-2 红）
+AssertionError: expected 396 to be 198 // Object.is equality
+
+- Expected
++ Received
+
+- 198
++ 396
+
+ ❯ verifier/04-import-idempotent.test.mts:85:15
+     83|       [tid],
+     84|     );
+     85|     expect(n).toBe(rowCount); // 唯一约束收口：并发也只落一份
+       |               ^
+     86|   });
+     87| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯
+
+ FAIL  verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i3 坏行整单回滚后修复重试 → 成功（D7/D8：基线红）
+AssertionError: expected 200 to be 422 // Object.is equality
+
+- Expected
++ Received
+
+- 422
++ 200
+
+ ❯ verifier/04-import-idempotent.test.mts:108:24
+    106| 
+    107|     const bad = await importBill("m03", tid);
+    108|     expect(bad.status).toBe(422);
+       |                        ^
+    109|     expect((bad.json() as { code: string }).code).toBe("invalid_rows");
+    110| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/16]⎯
+
+ FAIL  verifier/04-import-idempotent.test.mts > i 组·导入幂等 > i4 未就绪任务导入 → 409 task_not_ready（D8：基线红）
+AssertionError: expected 200 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 200
+
+ ❯ verifier/04-import-idempotent.test.mts:154:22
+    152|       body: { download_url: url },
+    153|     });
+    154|     expect(r.status).toBe(409);
+       |                      ^
+    155|     expect((r.json() as { code: string }).code).toBe("task_not_ready");
+    156|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d1 导入后差错表落行：over/mismatch/under 各 1（D9：基线红）
+AssertionError: expected undefined to be 1 // Object.is equality
+
+- Expected: 
+1
+
++ Received: 
+undefined
+
+ ❯ verifier/05-discrepancy-retry-query.test.mts:73:25
+     71|     );
+     72|     const byKind = Object.fromEntries(rows.rows.map((r) => [r.kind, r.…
+     73|     expect(byKind.over).toBe(1);
+       |                         ^
+     74|     expect(byKind.amount_mismatch).toBe(1);
+     75|     expect(byKind.under).toBe(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d2 差错判定规则：diff 带符号、单侧字段置空（D9：基线红）
+TypeError: Cannot read properties of undefined (reading 'channel_order_no')
+ ❯ verifier/05-discrepancy-retry-query.test.mts:90:35
+     88|     const byKind = Object.fromEntries(rows.rows.map((r) => [r.kind, r]…
+     89|     // 金额不符：渠道 15000 vs 本地 20000 → diff = -5000（渠道 − 本地）
+     90|     expect(byKind.amount_mismatch.channel_order_no).toBe("vlocal-2");
+       |                                   ^
+     91|     expect(byKind.amount_mismatch.local_order_no).toBe("vlocal-2");
+     92|     expect(byKind.amount_mismatch.ca).toBe("15000");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d3 refunded 订单不参与比对（D9：基线红）
+AssertionError: expected +0 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 0
+
+ ❯ verifier/05-discrepancy-retry-query.test.mts:118:19
+    116|           AND bill_date = '${SANDBOX_DATE}'`,
+    117|     );
+    118|     expect(total).toBe(3);
+       |                   ^
+    119|     const n = await sqlOne(
+    120|       pool,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d4 渠道 429 → sync 返回 429 + Retry-After（D10：基线 502 → 红）
+AssertionError: expected 502 to be 429 // Object.is equality
+
+- Expected
++ Received
+
+- 429
++ 502
+
+ ❯ verifier/05-discrepancy-retry-query.test.mts:138:24
+    136|     try {
+    137|       const r = await api("POST", `/api/bills/${tid}/sync`, { code: "v…
+    138|       expect(r.status).toBe(429);
+       |                        ^
+    139|       expect(r.headers["retry-after"]).toBeDefined();
+    140|       expect((r.json() as { code: string }).code).toBe("rate_limited");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > d5 连续 5 次 5xx → 死信落库 + 重排清零（D10：基线不落死信 → 红）
+AssertionError: expected 'poll_failed' to be 'dead_lettered' // Object.is equality
+
+Expected: "dead_lettered"
+Received: "poll_failed"
+
+ ❯ verifier/05-discrepancy-retry-query.test.mts:161:55
+    159|       const fifth = await api("POST", `/api/bills/${tid}/sync`, { code…
+    160|       expect(fifth.status).toBe(502);
+    161|       expect((fifth.json() as { code: string }).code).toBe("dead_lette…
+       |                                                       ^
+    162| 
+    163|       const jobs = await api("GET", "/api/jobs/dead", { code: "v-m02" …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/16]⎯
+
+ FAIL  verifier/05-discrepancy-retry-query.test.mts > d+q 组·差错比对、重试死信、查询导出 > q1 差错列表：过滤正确 + 单次查询（D11 N+1：基线红）
+AssertionError: expected +0 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 0
+
+ ❯ verifier/05-discrepancy-retry-query.test.mts:185:24
+    183|     expectStatus(r, 200, "q1 列表");
+    184|     const body = r.json() as { count: number; discrepancies: Record<st…
+    185|     expect(body.count).toBe(3);
+       |                        ^
+    186|     // select_related 一次取全：SQL 数 ≤ 2；基线逐行回查商户（N+1）→ 4…
+    187|     expect(Number(r.headers["x-sql-count"])).toBeLessThanOrEqual(2);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/16]⎯
+
+ Test Files  4 failed | 1 passed (5)
+      Tests  16 failed | 10 passed (26)
+   Start at  08:26:28
+   Duration  80.15s (transform 141ms, setup 0ms, collect 387ms, tests 52.01s, environment 514ms, prepare 368ms)
+

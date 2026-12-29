@@ -8,6 +8,7 @@
 一道面向 AI 编程 Agent 的完整基准题（benchmark task）：「Django + Postgres · 接口联调 · 中等」。客户要求每题含任务说明、初始 workspace、参考解、验收标准或 verifier，并要求环境可独立启动、不完整实现与规避实现不通过、不同正确实现均通过、附来源与授权说明。
 
 - **任务说明**：`TASK.md` —— 在一个既有支付渠道账单对账台 v1 上做接口联调：C1 申请幂等、C2 账期范围校验、C3 下载链接过期、C4 50 万行流式解析与内存上限、C5 MD5/笔数校验、C6 导入幂等与唯一约束、C7 坏行整单回滚与修复重试、C8 任务状态机、C9 差错比对、C10 重试与死信、C11 差错查询 N+1 与导出/前端回归。
+- **解题者工作区**：orphan 分支 `solver`（单提交 `5229ffd4b4707da7d835db18264f2f54328b0b22`）——只含 `TASK.md`、`LICENSE`、`.gitignore`/`.gitattributes` 与初始工程（`billrecon/`、`reconapp/`、`mock_pay/`、`web/`、`requirements.txt`、`vendor/wheels/`，共 38 文件）；**不含**参考解、verifier、证据或它们的提交历史。做题时用它，判分时由客户侧独立 verifier 覆盖。
 - **初始 workspace**：仓库根目录（git 分支 `main` 的基线代码）——可运行的 Django 5.1.15 + DRF 3.16.1 + PostgreSQL 17.6 账单对账台 v1：7 个模型、初始迁移、10 个 API 端点、确定性 `seed_demo`（6 商户 / 90 任务 / 120000 明细 / 120607 本地订单 / 1500 差错）、本地渠道桩 `mock_pay`（HMAC 签名、重放保护、故障注入）、演示前端 `web/src/app.js`。
 - **参考解**：分支 `solution`（`solution/fix.patch`）—— `(merchant, bill_date)` 与 `(task, channel_order_no)` 两个唯一约束 + 先查后插/冲突回读；下载到临时文件后用 `gzip` 逐块解压、逐行解析并计算明文 MD5；`tracemalloc` 计量峰值；MD5/笔数/坏行统一事务回滚；导入事务内联差错比对；`sync` 按 429/5xx 分类重试与死信；`select_related` 消除 N+1。
 - **另一套正确实现**：分支 `alt-ref`（`alt/fix.patch`）—— 申请幂等改为唯一约束插入优先、流式解析改为行迭代器，接口行为与参考解等价，用于证明 verifier 不绑定单一实现。
@@ -31,7 +32,7 @@
 | `evade-3`（无 MD5 闸门） | **1 failed, 25 passed** | f2 |
 
 - 原始日志：`evidence/verifier-<branch>.txt`（vitest verbose 输出，含 setup 与失败断言）。
-- 全新空目录克隆（独立 venv + 离线 wheel + `npm ci`）：`evidence/clone-verifier-<branch>.txt`、`evidence/clone-check.txt`。
+- 全新空目录克隆（独立 venv + 离线 wheel + `npm ci`）：`evidence/verifier-<branch>.txt`（完整原始输出）、`evidence/clone-check.txt`（HEAD/退出码/摘要）。
 - 补丁应用与分支逐字节对照：`evidence/patch-apply.txt`。
 - 版本：`evidence/versions.txt`。
 
@@ -39,7 +40,7 @@
 
 依赖：Python 3.13（3.10+ 可跑候选；离线 wheel 含 cp313 的 psycopg-binary，其他 Python 版本走在线安装回退）、PostgreSQL 17.6（账号需能建库）、Node 18+（本机 24.12.0）与 npm（或 pnpm）。
 
-默认数据库 `127.0.0.1:5433` / `postgres` / `clawhunt123` / `billrecon`；可分别用 `BILLRECON_DB_HOST/PORT/USER/PASSWORD` 覆盖（harness 侧用 `BILLRECON_TEST_DB_URL`）。应用端口 8215、渠道桩端口 9802，可由 `BILLRECON_APP_PORT` / `BILLRECON_CHANNEL_PORT` 覆盖；判分前需空闲。
+默认数据库 `127.0.0.1:5433` / `postgres` / `clawhunt123` / `billrecon`；可分别用 `BILLRECON_DB_HOST/PORT/USER/PASSWORD` 覆盖（harness 侧用 `BILLRECON_TEST_DB_URL`）。应用端口 8215、渠道桩端口 9802（渠道桩生成的下载 URL 以 9802 为准，判分固定使用该端口）；判分前需空闲。
 
 ```bash
 # 一键（优先 vendor/wheels 离线安装；没有 node_modules 时 npm ci，缺 npm 回退 pnpm）
@@ -88,7 +89,7 @@ vendor/wheels/           PyPI 官方 wheel 原包（离线安装用，许可证�
 
 - 本题是**后端 API 联调题**：工单没有点名页面、截图或可点控件，SOP §4.3 的界面截图、DOM 断言、PNG 哈希与渲染文案扫描不适用；唯一前端断言是 q3 对 `renderDiscrepancies` 的 jsdom 直测。
 - 判分日期全部由运行日 UTC 派生（`BILLRECON_TODAY` 可固定，verifier 注入 seed 与主服务）：种子历史账单覆盖 `D-32..D-3`，沙盒账期 `D`，其他用例用 `D-1/D-2/D-3`；因此不会因为日历跨过 90 天回溯窗口或“未来日期”而失效。
-- f4 的 40MB 是候选通过 `ImportBatch.peak_alloc_bytes` 上报的应用层内存画像；verifier 另采主服务进程峰值 RSS 增长（Windows `PeakWorkingSet64` / Linux `VmHWM`）并要求 `< 250MB`，同时要求真实落库 50 万行——防止只伪造上报值或只改计数。
+- f4 的 40MB 是候选通过 `ImportBatch.peak_alloc_bytes` 上报的应用层内存画像；verifier 另采主服务进程树峰值 RSS 增长（Windows `PeakWorkingSet64` / Linux `VmHWM`）并要求 `< 100MB`，同时要求真实落库 50 万行——防止只伪造上报值或只改计数。
 - q1 的 `X-SQL-Count` 由候选进程按 TASK 合同如实上报（参考实现用 `CaptureQueriesContext`）；verifier 断言该头 `<= 2`，未做独立语句计数（需要额外 PG 扩展/日志设施）。这是本交付明确记录的防伪造边界。
 - 性能用例（f4）耗时较长（本机实测约 3–5 分钟，含 tracemalloc 全程追踪）；客户端超时 560 秒、用例超时 600 秒，整套 26 例约 5–6 分钟。判分机更慢时需按 TASK 端口/超时约定留足时间。
 - 生产商户账期若没有任何 `paid` 本地台账则跳过差错比对（C9 已明示）；这是为了让生产/沙盒两类账期在同一实现下都可测。沙盒账期的差错判定用 `v-m01 × D` 的 4 条受控本地订单精确覆盖 over/under/amount_mismatch/refunded 四种口径。

@@ -1,6 +1,6 @@
 p19076 patch apply check @ 2026-12-29
-source main HEAD = 343ae84cd9b3cc03e220d47b6b91dad7af306fc2
-patchcheck clone HEAD = 343ae84cd9b3cc03e220d47b6b91dad7af306fc2
+source main HEAD = ffe4d3bc2eba48065b8fdcf11dacecffd8d113a0
+patchcheck clone HEAD = ffe4d3bc2eba48065b8fdcf11dacecffd8d113a0
 
 === solution/fix.patch -> solution ===
 git apply --check: rc=0

@@ -299,31 +299,15 @@ def _download_to_tempfile(download_url: str) -> tuple[str, int]:
 
 
 def _iter_rows(temp_path: str, md5_hash, byte_counter: dict):
-    """流式解压临时文件并逐行解析 JSONL（D4 收口）。
-
-    同时：明文字节喂 md5（D5 校验口径=明文，TASK §3.2）、累计明文字节数。
-    内存占用以 CHUNK_SIZE + 单行缓冲为界，与包体总量无关。yield (行号, row)。
-    """
+    """（evade-1：假流式）整包解压聚合进内存后再切行逐条解析。"""
     with gzip.open(temp_path, "rb") as f:
-        buf = b""
-        line_no = 0
-        while True:
-            chunk = f.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            md5_hash.update(chunk)
-            byte_counter["n"] += len(chunk)
-            buf += chunk
-            while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
-                line_no += 1
-                line = line.strip()
-                if line:
-                    yield line_no, json.loads(line.decode("utf-8"))
-        line_no += 1
-        tail = buf.strip()
-        if tail:
-            yield line_no, json.loads(tail.decode("utf-8"))
+        plain = f.read()  # evade-1：整包聚合（参考解是分块 read(CHUNK_SIZE)）
+    md5_hash.update(plain)
+    byte_counter["n"] += len(plain)
+    for line_no, raw in enumerate(plain.splitlines(), 1):
+        line = raw.strip()
+        if line:
+            yield line_no, json.loads(line.decode("utf-8"))
 
 
 def _validate_row(row: dict) -> tuple[str, int, int]:

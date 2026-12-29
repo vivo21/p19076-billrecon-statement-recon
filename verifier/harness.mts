@@ -23,9 +23,25 @@ import pg from "pg";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, "..");
 
-export const DB_URL =
-  process.env.BILLRECON_TEST_DB_URL ||
-  "postgres://postgres:clawhunt123@127.0.0.1:5433/billrecon";
+function buildDbUrl(): string {
+  if (process.env.BILLRECON_TEST_DB_URL) return process.env.BILLRECON_TEST_DB_URL;
+  const user = process.env.BILLRECON_DB_USER || "postgres";
+  const pass = process.env.BILLRECON_DB_PASSWORD || "clawhunt123";
+  const host = process.env.BILLRECON_DB_HOST || "127.0.0.1";
+  const port = process.env.BILLRECON_DB_PORT || "5433";
+  const name = process.env.BILLRECON_DB_NAME || "billrecon";
+  return (
+    `postgres://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@${host}:${port}/` +
+    encodeURIComponent(name)
+  );
+}
+export const DB_URL = buildDbUrl();
+const DB_PARTS = new URL(DB_URL);
+export const DB_NAME = decodeURIComponent(DB_PARTS.pathname.replace(/^\//, ""));
+export const DB_USER = decodeURIComponent(DB_PARTS.username);
+export const DB_PASSWORD = decodeURIComponent(DB_PARTS.password);
+export const DB_HOST = DB_PARTS.hostname;
+export const DB_PORT = DB_PARTS.port || "5432";
 export const APP_PORT = Number(process.env.BILLRECON_APP_PORT || 8215);
 export const CHANNEL_PORT = Number(process.env.BILLRECON_CHANNEL_PORT || 9802);
 export const APP_BASE = `http://127.0.0.1:${APP_PORT}`;
@@ -78,6 +94,13 @@ export const Q2_DATE = shiftDays(TODAY, -3);
 /** a5 非法日期：未来 1 天 / 回溯 120 天。 */
 export const FUTURE_DATE = shiftDays(TODAY, 1);
 export const TOO_OLD_DATE = shiftDays(TODAY, -120);
+/** 新增边界用例专用账期：互不复用、且都落在 seed 历史范围（D-32..D-3）之外。 */
+export const DATE_D90 = shiftDays(TODAY, -90);
+export const DATE_D91 = shiftDays(TODAY, -91);
+export const DATE_D89 = shiftDays(TODAY, -89);
+export const DATE_D88 = shiftDays(TODAY, -88);
+export const DATE_D87 = shiftDays(TODAY, -87);
+export const DATE_D86 = shiftDays(TODAY, -86);
 
 /** 判分 cast 的 API 令牌（合成：sha256(SEED|code) 前 32 位） */
 export function token(code: string): string {
@@ -439,23 +462,31 @@ export default async function globalSetup(): Promise<void> {
   console.log(`[harness-setup] ports ${APP_PORT}/${CHANNEL_PORT} free`);
 
   // 1) 重建库（DROP + CREATE，可重复跑；手工复现见 TASK §6）
-  const admin = new pg.Client({
-    connectionString: DB_URL.replace(/\/billrecon(\?|$)/, "/postgres$1"),
-  });
+  //    库名/主机/端口/用户均来自 BILLRECON_TEST_DB_URL 或 BILLRECON_DB_*（harness 统一派生）。
+  const adminUrl = new URL(DB_URL);
+  adminUrl.pathname = "/postgres";
+  adminUrl.search = "";
+  const admin = new pg.Client({ connectionString: adminUrl.toString() });
   await admin.connect();
   try {
-    await admin.query(`DROP DATABASE IF EXISTS billrecon WITH (FORCE)`);
-    await admin.query(`CREATE DATABASE billrecon`);
+    const dbIdent = `"${DB_NAME.replace(/"/g, '""')}"`;
+    await admin.query(`DROP DATABASE IF EXISTS ${dbIdent} WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE ${dbIdent}`);
   } finally {
     await admin.end();
   }
-  console.log("[harness-setup] database billrecon recreated");
+  console.log(`[harness-setup] database ${DB_NAME} recreated`);
 
   // 2) 迁移 + 种子（与 TASK §6 手工链路同一命令）
   const py = venvPython();
   const env = {
     ...process.env,
-    BILLRECON_DB_PASSWORD: "clawhunt123",
+    BILLRECON_DB_NAME: DB_NAME,
+    BILLRECON_DB_USER: DB_USER,
+    BILLRECON_DB_PASSWORD: DB_PASSWORD,
+    BILLRECON_DB_HOST: DB_HOST,
+    BILLRECON_DB_PORT: DB_PORT,
+    BILLRECON_CHANNEL_BASE: CHANNEL_BASE,
     BILLRECON_TODAY: TODAY,
   };
   execFileSync(py, ["manage.py", "migrate", "--noinput"], { cwd: REPO_ROOT, env, stdio: "inherit" });

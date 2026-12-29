@@ -1,12 +1,18 @@
 /**
- * 01 申请与轮询（a 组，5 例）。
+ * 01 申请与轮询（a 组，8 例）。
  *
  * 绿锚（六分支一致）：a2 生成中 202+Retry-After、a3 ready 返回地址与过期时间。
  * 缺陷锚（基线红、solution/alt 绿）：a1 申请幂等（D1）、a4 链接过期拦截（D2）、
- * a5 日期范围校验（D3）。
+ * a5/a6 日期范围校验（D3）；a7 本机时钟过期前置校验（D2）；
+ * a8 鉴权与商户隔离（回归）。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  APP_BASE,
+  DATE_D86,
+  DATE_D89,
+  DATE_D90,
+  DATE_D91,
   FUTURE_DATE,
   PAST_DATE,
   SANDBOX_DATE,
@@ -17,6 +23,8 @@ import {
   db,
   expectStatus,
   pollUntilReady,
+  rawRequest,
+  sqlOne,
   type RawResponse,
 } from "./harness.mts";
 
@@ -133,5 +141,71 @@ describe("a 组·申请与轮询", () => {
     });
     expect(tooOld.status).toBe(422);
     expect((tooOld.json() as { code: string }).code).toBe("invalid_date");
+  });
+
+  it("a6 账期边界：D-90 允许；D-91、空串、非法格式、非字符串 → 422 invalid_date", async () => {
+    const ok = await api("POST", "/api/bills/apply", {
+      code: "m03",
+      body: { bill_date: DATE_D90 },
+    });
+    expectStatus(ok, 202, "a6 D-90 允许");
+
+    const badDates: unknown[] = [DATE_D91, "", "2026/12/29", "2026-02-30", null, 20261229];
+    for (const bad of badDates) {
+      const r = await api("POST", "/api/bills/apply", {
+        code: "m03",
+        body: { bill_date: bad },
+      });
+      expect(r.status).toBe(422);
+      expect((r.json() as { code: string }).code).toBe("invalid_date");
+    }
+  });
+
+  it("a7 本机时钟过期：import 前置校验 expires → 409 link_expired，不发起下载、0 行落库", async () => {
+    const r1 = await applyBill("m02", DATE_D89);
+    expectStatus(r1, 202, "a7 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+    const badUrl = `${APP_BASE}/not-a-channel?expires=1&token=deadbeef`;
+    const r = await api("POST", `/api/bills/${tid}/import`, {
+      code: "m02",
+      body: { download_url: badUrl },
+    });
+    expect(r.status).toBe(409);
+    expect((r.json() as { code: string }).code).toBe("link_expired");
+    const st = await sqlOne(
+      pool,
+      `SELECT status FROM reconapp_billtask WHERE task_id = $1`,
+      [tid],
+    );
+    expect(st).toBe("ready");
+    const n = await sqlOne(
+      pool,
+      `SELECT count(*)::int AS n FROM reconapp_billline bl
+         JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+      [tid],
+    );
+    expect(n).toBe(0);
+  });
+
+  it("a8 鉴权与商户隔离：无令牌 401、跨商户 404、本人 200", async () => {
+    const r1 = await applyBill("m03", DATE_D86);
+    expectStatus(r1, 202, "a8 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+
+    const noAuth = await rawRequest(`${APP_BASE}/api/bills/${tid}`, { method: "GET" });
+    expect(noAuth.status).toBe(401);
+    expect((noAuth.json() as { code: string }).code).toBe("unauthenticated");
+
+    const cross = await api("GET", `/api/bills/${tid}`, { code: "m01" });
+    expect(cross.status).toBe(404);
+    expect((cross.json() as { code: string }).code).toBe("task_not_found");
+
+    const own = await api("GET", `/api/bills/${tid}`, { code: "m03" });
+    expect(own.status).toBe(200);
+
+    const applyNoAuth = await api("POST", "/api/bills/apply", {
+      body: { bill_date: DATE_D86 },
+    });
+    expect(applyNoAuth.status).toBe(401);
   });
 });

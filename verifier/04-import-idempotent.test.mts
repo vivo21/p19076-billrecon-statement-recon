@@ -1,13 +1,15 @@
 /**
- * 04 导入幂等（i 组，4 例）。
+ * 04 导入幂等（i 组，5 例）。
  *
  * 缺陷锚（基线红、solution/alt 绿）：i1 重复导入幂等（D6）、i2 并发导入去重
  * （D6，evade-2 红）、i3 坏行修复后重试（D7/D8 联动）、i4 未就绪任务拒绝
- * （D8）。i1/i2 的物理收口是 BillLine 的 (task, channel_order_no) 唯一约束
- * （solution/alt migration 0002）。
+ * （D8）。i5 测试有 paid 台账时的并发重复导入，BillLine 与 Discrepancy 都只能有一份。
+ * i1/i2 的物理收口是 BillLine 的 (task, channel_order_no) 唯一约束
+ * （solution/alt migration 0002）；差错幂等收口是 Discrepancy 的导入唯一键（0003）。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  DATE_D86,
   PAST_DATE,
   PAST_DATE2,
   SANDBOX_DATE,
@@ -33,23 +35,42 @@ describe("i 组·导入幂等", () => {
   });
 
   it("i1 同任务重复导入 → 第二次幂等命中，明细不翻倍（D6：基线红）", async () => {
-    const r1 = await applyBill("v-m02", SANDBOX_DATE);
+    const r1 = await applyBill("v-m02", DATE_D86);
     expectStatus(r1, 202, "i1 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
     const p = await pollUntilReady("v-m02", tid);
     expectStatus(p, 200, "i1 poll");
     const url = (p.json() as { download_url: string }).download_url;
     const rowCount = (p.json() as { row_count: number }).row_count;
+    const md5 = (p.json() as { md5: string }).md5;
 
     const first = await importBill("v-m02", tid, url);
     expectStatus(first, 200, "i1 首次 import");
-    expect((first.json() as { imported_rows: number }).imported_rows).toBe(rowCount);
+    const fbody = first.json() as {
+      imported_rows: number;
+      total_rows?: number;
+      md5?: string;
+      count_ok?: boolean;
+    };
+    expect(fbody.imported_rows).toBe(rowCount);
+    expect(fbody.total_rows).toBe(rowCount);
+    expect(fbody.md5).toBe(md5);
+    expect(fbody.count_ok).toBe(true);
 
     const second = await importBill("v-m02", tid, url);
     expectStatus(second, 200, "i1 二次 import");
-    const sbody = second.json() as { idempotent?: boolean; imported_rows: number };
+    const sbody = second.json() as {
+      idempotent?: boolean;
+      imported_rows: number;
+      total_rows?: number;
+      md5?: string;
+      count_ok?: boolean;
+    };
     expect(sbody.idempotent).toBe(true);
     expect(sbody.imported_rows).toBe(rowCount);
+    expect(sbody.total_rows).toBe(rowCount);
+    expect(sbody.md5).toBe(md5);
+    expect(sbody.count_ok).toBe(true);
 
     const n = await sqlOne(
       pool,
@@ -153,5 +174,61 @@ describe("i 组·导入幂等", () => {
     });
     expect(r.status).toBe(409);
     expect((r.json() as { code: string }).code).toBe("task_not_ready");
+  });
+
+  it("i5 有 paid 台账时并发重复导入：BillLine 与 Discrepancy 都恰一份", async () => {
+    // v-m02 × D（TODAY）有 paid 台账：vlocal-a=50000、vlocal-b=60000。
+    await channelCtl("/channel/__inject", {
+      body: {
+        mode: "custom_rows",
+        merchant_code: "v-m02",
+        bill_date: SANDBOX_DATE,
+        rows: [
+          { order_no: "vlocal-b", amount_cents: 55000 },
+          { order_no: "vlocal-9", amount_cents: 12345 },
+        ],
+      },
+    });
+    const r1 = await applyBill("v-m02", SANDBOX_DATE);
+    expectStatus(r1, 202, "i5 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+    const p = await pollUntilReady("v-m02", tid);
+    expectStatus(p, 200, "i5 poll");
+    const url = (p.json() as { download_url: string }).download_url;
+
+    const [a, b] = await Promise.all([
+      importBill("v-m02", tid, url),
+      importBill("v-m02", tid, url),
+    ]);
+    expectStatus(a, 200, "i5 并发 A");
+    expectStatus(b, 200, "i5 并发 B");
+
+    const lines = await sqlOne(
+      pool,
+      `SELECT count(*)::int AS n FROM reconapp_billline bl
+         JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+      [tid],
+    );
+    expect(lines).toBe(2);
+
+    const rows = await pool.query(
+      `SELECT kind, count(*)::int AS n FROM reconapp_discrepancy
+        WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m02')
+          AND bill_date = $1
+        GROUP BY kind ORDER BY kind`,
+      [SANDBOX_DATE],
+    );
+    const byKind = Object.fromEntries(rows.rows.map((r) => [r.kind, r.n]));
+    expect(byKind.over).toBe(1);
+    expect(byKind.amount_mismatch).toBe(1);
+    expect(byKind.under).toBe(1);
+    const total = await sqlOne(
+      pool,
+      `SELECT count(*)::int AS n FROM reconapp_discrepancy
+        WHERE merchant_id = (SELECT id FROM reconapp_merchant WHERE code = 'v-m02')
+          AND bill_date = $1`,
+      [SANDBOX_DATE],
+    );
+    expect(total).toBe(3);
   });
 });

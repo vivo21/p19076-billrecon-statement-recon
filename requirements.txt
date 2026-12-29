@@ -1,0 +1,5 @@
+Django==5.1.15
+djangorestframework==3.16.1
+psycopg[binary]==3.3.11
+waitress==3.0.2
+tzdata==2026.6

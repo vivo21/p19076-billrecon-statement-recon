@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>billrecon 差错台账</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; color: #222; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+    th { background: #f5f5f5; }
+    .toolbar { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h1>差错台账</h1>
+  <div class="toolbar">
+    <button id="btn-refresh">刷新</button>
+    <button id="btn-export">导出 CSV</button>
+  </div>
+  <div id="disc-container">加载中…</div>
+  <script type="module">
+    import { initDiscPage } from "./src/app.js";
+    const container = document.getElementById("disc-container");
+    document.getElementById("btn-refresh").addEventListener("click", () => initDiscPage(container));
+    document.getElementById("btn-export").addEventListener("click", () => {
+      window.location.href = "/api/discrepancies/export.csv";
+    });
+    initDiscPage(container);
+  </script>
+</body>
+</html>

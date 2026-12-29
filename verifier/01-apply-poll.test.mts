@@ -165,6 +165,8 @@ describe("a 组·申请与轮询", () => {
     const r1 = await applyBill("m02", DATE_D89);
     expectStatus(r1, 202, "a7 apply");
     const tid = (r1.json() as { task_id: string }).task_id;
+    const p = await pollUntilReady("m02", tid);
+    expectStatus(p, 200, "a7 poll");
     const badUrl = `${APP_BASE}/not-a-channel?expires=1&token=deadbeef`;
     const r = await api("POST", `/api/bills/${tid}/import`, {
       code: "m02",

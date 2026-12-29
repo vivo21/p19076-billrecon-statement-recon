@@ -191,6 +191,20 @@ class Discrepancy(models.Model):
     class Meta:
         db_table = "reconapp_discrepancy"
         ordering = ["id"]
+        constraints = [
+            # 同一商户、账期、差错类型、两侧订单号的差错行只能有一条：
+            # 并发重复导入时 bulk_create(ignore_conflicts=True) 的物理收口。
+            models.UniqueConstraint(
+                fields=[
+                    "merchant",
+                    "bill_date",
+                    "kind",
+                    "channel_order_no",
+                    "local_order_no",
+                ],
+                name="uniq_discrepancy_bill_order",
+            )
+        ]
 
 
 class DeadJob(models.Model):

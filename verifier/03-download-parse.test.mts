@@ -1,16 +1,19 @@
 /**
- * 03 下载与解析（f 组，5 例）。
+ * 03 下载与解析（f 组，7 例）。
  *
  * 绿锚（六分支一致）：f1 正常导入逐行对拍、f3 笔数校验。
  * 缺陷锚（基线红、solution/alt 绿）：f2 MD5 校验（D5）、f4 流式解析（D4，
- * evade-1 红）、f5 坏行整单回滚（D7）。
+ * evade-1 红）、f5 坏行整单回滚（D7）、f7 非法行类型矩阵（D7）；
+ * f6 为 md5 空/row_count NULL 时跳过校验的回归锚。
  *
- * f4 是 26 例中唯一的重型用例（50 万行 / 明文约 42MB / gz 约 5.3MB），
+ * f4 是全部用例中唯一的重型用例（50 万行 / 明文约 42MB / gz 约 5.3MB），
  * 客户端超时 560s、testTimeout 600s（本机实测约 226s，留 ~2.5 倍余量）。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   APP_BASE,
+  DATE_D87,
+  DATE_D88,
   PAST_DATE,
   PAST_DATE2,
   SANDBOX_DATE,
@@ -242,6 +245,81 @@ describe("f 组·下载与解析", () => {
       expect(["failed", "rolled_back"]).toContain(st);
     } finally {
       await channelCtl("/channel/__reset").catch(() => undefined);
+    }
+  });
+
+  it("f6 md5 为空且 row_count 为 NULL 时跳过摘要/笔数校验（仍正常导入）", async () => {
+    const r1 = await applyBill("v-m03", DATE_D88);
+    expectStatus(r1, 202, "f6 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+    const p = await pollUntilReady("v-m03", tid);
+    expectStatus(p, 200, "f6 poll");
+    const rowCount = (p.json() as { row_count: number }).row_count;
+
+    await pool.query(
+      `UPDATE reconapp_billtask SET md5 = '', row_count = NULL WHERE task_id = $1`,
+      [tid],
+    );
+    const r = await importBill("v-m03", tid);
+    expectStatus(r, 200, "f6 import");
+    const body = r.json() as { imported_rows: number; count_ok: boolean };
+    expect(body.imported_rows).toBe(rowCount);
+    expect(body.count_ok).toBe(true);
+    const n = await sqlOne(
+      pool,
+      `SELECT count(*)::int AS n FROM reconapp_billline bl
+         JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+      [tid],
+    );
+    expect(n).toBe(rowCount);
+  });
+
+  it("f7 非法行类型矩阵：非整数/字符串/布尔/缺字段/缺金额/非法 fee → 422 invalid_rows 且 0 行", async () => {
+    const r1 = await applyBill("m03", DATE_D87);
+    expectStatus(r1, 202, "f7 apply");
+    const tid = (r1.json() as { task_id: string }).task_id;
+    const p = await pollUntilReady("m03", tid);
+    expectStatus(p, 200, "f7 poll");
+
+    const cases: Record<string, unknown>[][] = [
+      [{ order_no: "float-amt", amount_cents: 100.5, fee_cents: 2 }],
+      [{ order_no: "float-fee", amount_cents: 100, fee_cents: 2.9 }],
+      [{ order_no: "str-amt", amount_cents: "100", fee_cents: 0 }],
+      [{ order_no: "str-fee", amount_cents: 100, fee_cents: "2" }],
+      [{ order_no: "bool-amt", amount_cents: true, fee_cents: 0 }],
+      [{ order_no: "bool-fee", amount_cents: 100, fee_cents: true }],
+      [{ amount_cents: 100, fee_cents: 0 }],
+      [{ order_no: "no-amt", fee_cents: 0 }],
+    ];
+    for (const rows of cases) {
+      await channelCtl("/channel/__inject", {
+        body: {
+          mode: "custom_rows",
+          merchant_code: "m03",
+          bill_date: DATE_D87,
+          rows,
+        },
+      });
+      const p2 = await pollUntilReady("m03", tid);
+      expectStatus(p2, 200, "f7 re-poll");
+      const r = await importBill("m03", tid);
+      expect(r.status).toBe(422);
+      expect((r.json() as { code: string }).code).toBe("invalid_rows");
+      const n = await sqlOne(
+        pool,
+        `SELECT count(*)::int AS n FROM reconapp_billline bl
+           JOIN reconapp_billtask t ON t.id = bl.task_id WHERE t.task_id = $1`,
+        [tid],
+      );
+      expect(n).toBe(0);
+      const st = await sqlOne(
+        pool,
+        `SELECT ib.status FROM reconapp_importbatch ib
+           JOIN reconapp_billtask t ON t.id = ib.task_id WHERE t.task_id = $1
+          ORDER BY ib.id DESC LIMIT 1`,
+        [tid],
+      );
+      expect(["failed", "rolled_back"]).toContain(st);
     }
   });
 });

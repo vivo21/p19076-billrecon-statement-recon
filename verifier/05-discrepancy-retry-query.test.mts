@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 05 差错、重试死信与查询导出（d+q 组，8 例）。
+ * 05 差错、重试死信与查询导出（d+q 组，9 例）。
  *
  * 缺陷锚（基线红、solution/alt 绿）：d1–d3 差错比对（D9）、d4 429 重试语义
  * （D10）、d5 死信落库与重排（D10）、q1 查询 N+1（D11）。
@@ -138,6 +138,12 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       expect(r.status).toBe(429);
       expect(r.headers["retry-after"]).toBeDefined();
       expect((r.json() as { code: string }).code).toBe("rate_limited");
+      const attempts = await sqlOne(
+        pool,
+        `SELECT attempts FROM reconapp_billtask WHERE task_id = $1`,
+        [tid],
+      );
+      expect(Number(attempts)).toBe(0);
     } finally {
       await channelCtl("/channel/__reset").catch(() => undefined);
     }
@@ -215,6 +221,13 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
       const kinds = lines.slice(1, 4).map((l) => l.split(",")[3]);
       expect(kinds).toEqual(["amount_mismatch", "over", "under"]);
       expect(r.text).not.toContain("\r");
+      // NULL 金额在 CSV 中必须输出为空串（over 的 local_amount、under 的 channel_amount）。
+      const overFields = lines[2].split(",");
+      expect(overFields[7]).toBe("");
+      expect(overFields[8]).toBe("12345");
+      const underFields = lines[3].split(",");
+      expect(underFields[6]).toBe("");
+      expect(underFields[8]).toBe("-30000");
     } finally {
       await pool.query(
         `DELETE FROM reconapp_discrepancy WHERE merchant_id = $1 AND bill_date = '${Q2_DATE}'`,
@@ -273,5 +286,37 @@ describe("d+q 组·差错比对、重试死信、查询导出", () => {
     expect(trs[0].textContent).toContain("-5000");
     // 长款行本地金额置空显示为 —
     expect(trs[1].textContent).toContain("—");
+  });
+
+  it("q4 差错列表 kind/status 组合过滤正确且 X-SQL-Count <= 2", async () => {
+    const r = await api(
+      "GET",
+      `/api/discrepancies?bill_date=${SANDBOX_DATE}&kind=over&status=open`,
+      { code: "v-m01" },
+    );
+    expectStatus(r, 200, "q4 kind+status 过滤");
+    const body = r.json() as {
+      count: number;
+      discrepancies: { kind: string; status: string }[];
+    };
+    expect(body.count).toBe(1);
+    expect(body.discrepancies.every((d) => d.kind === "over" && d.status === "open")).toBe(true);
+    expect(Number(r.headers["x-sql-count"])).toBeLessThanOrEqual(2);
+
+    const r2 = await api(
+      "GET",
+      `/api/discrepancies?bill_date=${SANDBOX_DATE}&kind=under`,
+      { code: "v-m01" },
+    );
+    expectStatus(r2, 200, "q4 kind=under");
+    expect((r2.json() as { count: number }).count).toBe(1);
+
+    const r3 = await api(
+      "GET",
+      `/api/discrepancies?bill_date=${SANDBOX_DATE}&status=resolved`,
+      { code: "v-m01" },
+    );
+    expectStatus(r3, 200, "q4 status=resolved");
+    expect((r3.json() as { count: number }).count).toBe(0);
   });
 });

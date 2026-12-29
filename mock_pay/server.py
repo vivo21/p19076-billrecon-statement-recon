@@ -24,6 +24,7 @@ import gzip
 import hashlib
 import hmac
 import json
+import os
 import re
 import threading
 import time
@@ -31,7 +32,9 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-CHANNEL_SECRET = "ch-synthetic-shared-key-20261227"
+CHANNEL_SECRET = os.environ.get(
+    "BILLRECON_CHANNEL_SECRET", "ch-synthetic-shared-key-20261227"
+)
 PORT = 9802
 LINK_TTL = 300
 TS_WINDOW = 300
@@ -337,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
                 CHANNEL_SECRET.encode(), f"{task_id}|{expires}".encode(), hashlib.sha256
             ).hexdigest()
             download_url = (
-                f"http://127.0.0.1:{PORT}/channel/v1/bills/file/{task_id}"
+                f"http://127.0.0.1:{self.server.server_address[1]}/channel/v1/bills/file/{task_id}"
                 f"?expires={expires}&token={token}"
             )
         return self._send_json(

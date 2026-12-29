@@ -18,8 +18,12 @@ def tracked_files():
 def main():
     lines = []
     for rel in tracked_files():
-        path = ROOT / rel
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        # 取 git 索引里的 blob（已按 .gitattributes 规范为 LF），而不是工作树字节：
+        # 这样 Windows 上工作树偶发 CRLF 不会造成 fresh clone 的 MANIFEST 误报。
+        data = subprocess.run(
+            ["git", "show", f":{rel}"], cwd=str(ROOT), capture_output=True, check=True
+        ).stdout
+        digest = hashlib.sha256(data).hexdigest()
         lines.append(digest + "  " + rel)
     TARGET.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print("manifest entries:", len(lines))

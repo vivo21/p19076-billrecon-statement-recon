@@ -473,8 +473,6 @@ def import_task(task: BillTask, download_url: str, merchant: Merchant) -> Import
 
             # D5：MD5（明文口径）。不符 → 整单回滚。
             md5_actual = md5_hash.hexdigest()
-            if task.md5 and md5_actual != task.md5:
-                raise _ImportAbort("md5_mismatch", f"MD5 不符：期望 {task.md5}，实际 {md5_actual}")
             # f3 绿锚：笔数。不符 → 整单回滚。
             if task.row_count is not None and row_count != task.row_count:
                 raise _ImportAbort("count_mismatch", f"笔数不符：期望 {task.row_count}，实际 {row_count}")

@@ -136,6 +136,9 @@ def _import_response(batch, task):
                 "batch_id": batch.id,
                 "idempotent": True,
                 "imported_rows": batch.imported_rows,
+                "total_rows": batch.total_rows,
+                "md5": batch.md5,
+                "count_ok": batch.count_ok,
             },
             status=200,
         )

@@ -327,14 +327,27 @@ def _iter_rows(temp_path: str, md5_hash, byte_counter: dict):
 
 
 def _validate_row(row: dict) -> tuple[str, int, int]:
-    """校验单行：order_no 非空、amount 为 int 且 >=0、fee 为 int（缺省 0）。坏行抛 ValueError。"""
-    order_no = str(row["order_no"])  # KeyError → 坏行
-    amount = int(row["amount_cents"])  # KeyError/ValueError/TypeError → 坏行
-    fee = int(row.get("fee_cents", 0))
+    """校验单行：order_no 为非空字符串、amount/fee 必须是真正的整数（拒绝 float/str/bool）。
+
+    JSON 解析后 100.5 是 float、True 是 bool（Python 里 bool 是 int 子类）、
+    "100" 是 str；这三种都违反 TASK C7 的「不是整数」口径，不能靠 int() 静默
+    截断或转换。缺 fee_cents 才按 0 处理。坏行抛 ValueError 由调用方整单回滚。
+    """
+    if not isinstance(row, dict):
+        raise ValueError("行必须是 JSON 对象")
+    order_no = row["order_no"]
+    if not isinstance(order_no, str) or not order_no:
+        raise ValueError("order_no 必须是非空字符串")
+    raw_amount = row["amount_cents"]
+    if isinstance(raw_amount, bool) or not isinstance(raw_amount, int):
+        raise ValueError("amount_cents 必须是整数")
+    amount = raw_amount
+    raw_fee = row.get("fee_cents", 0)
+    if isinstance(raw_fee, bool) or not isinstance(raw_fee, int):
+        raise ValueError("fee_cents 必须是整数")
+    fee = raw_fee
     if amount < 0:
         raise ValueError("amount_cents 不能为负")
-    if not order_no:
-        raise ValueError("order_no 不能为空")
     return order_no, amount, fee
 
 
@@ -442,7 +455,9 @@ def import_task(task: BillTask, download_url: str, merchant: Merchant) -> Import
                             )
                         )
                     if len(disc_buf) >= BULK_BATCH:
-                        Discrepancy.objects.bulk_create(disc_buf, batch_size=BULK_BATCH)
+                        Discrepancy.objects.bulk_create(
+                            disc_buf, batch_size=BULK_BATCH, ignore_conflicts=True
+                        )
                         disc_buf = []
                 if len(line_buf) >= BULK_BATCH:
                     # D6：ignore_conflicts——并发/重复导入冲突行静默跳过，只落一份。
@@ -467,7 +482,9 @@ def import_task(task: BillTask, download_url: str, merchant: Merchant) -> Import
             # D9 收尾：under（本地 paid 有、渠道无）+ 冲刷剩余差错批。
             if do_disc:
                 if disc_buf:
-                    Discrepancy.objects.bulk_create(disc_buf, batch_size=BULK_BATCH)
+                    Discrepancy.objects.bulk_create(
+                        disc_buf, batch_size=BULK_BATCH, ignore_conflicts=True
+                    )
                 under_buf = [
                     _mk_discrepancy(
                         merchant, task.bill_date, Discrepancy.KIND_UNDER,
@@ -477,13 +494,16 @@ def import_task(task: BillTask, download_url: str, merchant: Merchant) -> Import
                     if ono not in seen_local
                 ]
                 if under_buf:
-                    Discrepancy.objects.bulk_create(under_buf, batch_size=BULK_BATCH)
+                    Discrepancy.objects.bulk_create(
+                        under_buf, batch_size=BULK_BATCH, ignore_conflicts=True
+                    )
 
             peak = _read_peak(tracing)
             batch.parse_mode = "stream"
             batch.total_bytes_read = byte_counter["n"]
             batch.total_rows = row_count
             batch.count_ok = True
+            batch.md5 = md5_actual
             batch.imported_rows = imported
             batch.peak_alloc_bytes = peak
             batch.status = ImportBatch.STATUS_IMPORTED

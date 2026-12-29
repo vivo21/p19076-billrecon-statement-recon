@@ -1,34 +1,33 @@
 p19076 patch apply check @ 2026-12-29
-source main HEAD = ffe4d3bc2eba48065b8fdcf11dacecffd8d113a0
-patchcheck clone HEAD = ffe4d3bc2eba48065b8fdcf11dacecffd8d113a0
+source main baseline = code+verifier state at check time (final signing commit may differ only by docs/evidence/manifest commits; see delivery.json commit_sha)
 
 === solution/fix.patch -> solution ===
 git apply --check: rc=0
 git apply: rc=0
-applied reconapp tree = 1c7381c8aa11f59cbfc709858521096fe14de6c0
-branch  reconapp tree = 1c7381c8aa11f59cbfc709858521096fe14de6c0  MATCH=True
+applied reconapp tree = 2bc7f3e75b3c03f200ab4cf95036fb808d71582c
+branch  reconapp tree = 2bc7f3e75b3c03f200ab4cf95036fb808d71582c  MATCH=True
 
 === alt/fix.patch -> alt-ref ===
 git apply --check: rc=0
 git apply: rc=0
-applied reconapp tree = ecdeeca3fe133a0e6b3accc5001799b24ed577f8
-branch  reconapp tree = ecdeeca3fe133a0e6b3accc5001799b24ed577f8  MATCH=True
+applied reconapp tree = 02f49e63be948ee538580e945750b09e2d84ea56
+branch  reconapp tree = 02f49e63be948ee538580e945750b09e2d84ea56  MATCH=True
 
 === evidence/evasion/evade-1.patch -> evade-1 ===
 git apply --check: rc=0
 git apply: rc=0
-applied reconapp tree = 61678c28fa1b23b35e0b65a088173d5b1cd3f3ec
-branch  reconapp tree = 61678c28fa1b23b35e0b65a088173d5b1cd3f3ec  MATCH=True
+applied reconapp tree = a7602f08d1464d60054b199846379d3c88453e05
+branch  reconapp tree = a7602f08d1464d60054b199846379d3c88453e05  MATCH=True
 
 === evidence/evasion/evade-2.patch -> evade-2 ===
 git apply --check: rc=0
 git apply: rc=0
-applied reconapp tree = 6345060c170e0ddea125a84a0bfdc5e2aa13df5d
-branch  reconapp tree = 6345060c170e0ddea125a84a0bfdc5e2aa13df5d  MATCH=True
+applied reconapp tree = 0926ae811c2508cbc478381127cc0df79cf4b6a5
+branch  reconapp tree = 0926ae811c2508cbc478381127cc0df79cf4b6a5  MATCH=True
 
 === evidence/evasion/evade-3.patch -> evade-3 ===
 git apply --check: rc=0
 git apply: rc=0
-applied reconapp tree = 4a44723d2e0a1cd1de58592690ef330beddf05ce
-branch  reconapp tree = 4a44723d2e0a1cd1de58592690ef330beddf05ce  MATCH=True
+applied reconapp tree = 03db8d393f5a253bf3c32be44d8f6b0fdc9d566b
+branch  reconapp tree = 03db8d393f5a253bf3c32be44d8f6b0fdc9d566b  MATCH=True
 

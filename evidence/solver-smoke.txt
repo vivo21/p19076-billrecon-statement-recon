@@ -1,10 +1,10 @@
 p19076 solver branch independent smoke @ 2026-12-29
-solver HEAD=5229ffd4b4707da7d835db18264f2f54328b0b22
+solver HEAD=11ccd6d07a9dca8643cf63969823a064c48b65a0
 clone files=38
 offline pip install rc=0
 migrate rc=0   Applying reconapp.0001_initial... OK
 seed rc=0 fingerprint_tail={"bill_lines_sha256": "fb0783a51945e3f0a0587c8586f115af91998947fd49561e043914af0cd9a4a7", "counts": {"bill_lines": 120000, "bill_tasks": 90, "dead_jobs": 0, "di
 healthz 200 {"status": "ok"}
-POST /api/bills/apply -> 202 {"task_id": "b76e5e9c7c8c4fb380526fa285cef9f6", "status": "generating", "retry_after": 2}
-GET /api/bills/b76e5e9c7c8c4fb380526fa285cef9f6 -> 200 {"task_id": "b76e5e9c7c8c4fb380526fa285cef9f6", "status": "ready", "bill_date": "2026-12-28", "idempotent": false, "download_url": "http://127.0.0.1:9802/channel/v1/bills/file/6d67415a8ad6f6e5a5ad1b0b600efe35?expires=1798505666&token=29a0c7
-POST /api/bills/b76e5e9c7c8c4fb380526fa285cef9f6/import -> 200 {"task_id": "b76e5e9c7c8c4fb380526fa285cef9f6", "status": "imported", "batch_id": 91, "imported_rows": 168, "total_rows": 168, "md5": "", "count_ok": true}
+POST /api/bills/apply -> 202 {"task_id": "91a209231174426da28a4452a423c1aa", "status": "generating", "retry_after": 2}
+GET /api/bills/91a209231174426da28a4452a423c1aa -> 200 {"task_id": "91a209231174426da28a4452a423c1aa", "status": "ready", "bill_date": "2026-12-28", "idempotent": false, "download_url": "http://127.0.0.1:9802/channel/v1/bills/file/49296eee1ceba37e6cc274dcddf9ecde?expires=1798511338&token=b8da9b
+POST /api/bills/91a209231174426da28a4452a423c1aa/import -> 200 {"task_id": "91a209231174426da28a4452a423c1aa", "status": "imported", "batch_id": 91, "imported_rows": 168, "total_rows": 168, "md5": "", "count_ok": true}

@@ -65,7 +65,7 @@
 - 全新空目录克隆：六个分支独立克隆 + 离线 venv + `npm ci` + 33 例，结果见 `evidence/verifier-*.txt`；均与直连一致。解题者分支 `solver`（orphan，38 文件，无答案历史）独立烟测 `evidence/solver-smoke.txt`：离线装 wheel rc=0、migrate rc=0、seed rc=0、healthz 200、apply 202→poll 200 ready→import 200（imported_rows=168）。
 - 匿名访问：推送后用 `D:/ClawHunt/scripts/linkcheck.py` 与匿名 API/codeload 核对（原始输出在任务交接目录 `linkcheck.txt`/`anon-attachments.txt`/`remote-refs.txt`）。
 - 无网盘/登录/提取码；TASK 中 `127.0.0.1` 只用于本地判分服务说明，不是交付附件链接。
-- MANIFEST：`scripts/make_manifest.py` 生成、`scripts/verify_manifest.py` 复核；最终 `checked=N bad=0`（最终数值见任务交接 `selfcheck.md`）；`evidence/versions.txt` 不再记录旧 commit，`evidence/clone-check.txt` 明确标注 main HEAD 为克隆时点、最终签发 commit 可能仅多文档/证据/manifest 提交。
+- MANIFEST：`scripts/make_manifest.py` 生成、`scripts/verify_manifest.py` 复核；最终 `checked=76 bad=0`；`evidence/versions.txt` 不再记录旧 commit，`evidence/clone-check.txt` 明确标注 main HEAD 为克隆时点、最终签发 commit 可能仅多文档/证据/manifest 提交。
 
 ## 7. §4.7 自述一致性
 

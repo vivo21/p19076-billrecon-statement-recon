@@ -1,6 +1,6 @@
 # p19076 · billrecon 支付渠道账单对账台 ·「Django + Postgres · 接口联调」中等题包
 
-> ClawHunt 问题 19076（工作台任务 p19076）交付物。**状态：delivering——执行方自查完成，冻结待独立审查；未推交付仓库 main，未向平台提交 solution。**
+> ClawHunt 问题 19076（工作台任务 p19076）交付物。**状态：delivering——第 1 轮独立审查 fail 的 D1–D7 已修复，33 例与六分支克隆复验完成，冻结待第 2 轮独立审查；未推交付仓库 main，未向平台提交 solution。**
 > 交付签发 commit 以任务交接文件 `delivery.json` 的 `commit_sha` 为准；公开仓库与审查分支见 `delivery.json`。
 
 ## 这是什么
@@ -8,7 +8,7 @@
 一道面向 AI 编程 Agent 的完整基准题（benchmark task）：「Django + Postgres · 接口联调 · 中等」。客户要求每题含任务说明、初始 workspace、参考解、验收标准或 verifier，并要求环境可独立启动、不完整实现与规避实现不通过、不同正确实现均通过、附来源与授权说明。
 
 - **任务说明**：`TASK.md` —— 在一个既有支付渠道账单对账台 v1 上做接口联调：C1 申请幂等、C2 账期范围校验、C3 下载链接过期、C4 50 万行流式解析与内存上限、C5 MD5/笔数校验、C6 导入幂等与唯一约束、C7 坏行整单回滚与修复重试、C8 任务状态机、C9 差错比对、C10 重试与死信、C11 差错查询 N+1 与导出/前端回归。
-- **解题者工作区**：orphan 分支 `solver`（单提交 `5229ffd4b4707da7d835db18264f2f54328b0b22`）——只含 `TASK.md`、`LICENSE`、`.gitignore`/`.gitattributes` 与初始工程（`billrecon/`、`reconapp/`、`mock_pay/`、`web/`、`requirements.txt`、`vendor/wheels/`，共 38 文件）；**不含**参考解、verifier、证据或它们的提交历史。做题时用它，判分时由客户侧独立 verifier 覆盖。
+- **解题者工作区**：orphan 分支 `solver`（单提交 `11ccd6d07a9dca8643cf63969823a064c48b65a0`）——只含 `TASK.md`、`LICENSE`、`.gitignore`/`.gitattributes` 与初始工程（`billrecon/`、`reconapp/`、`mock_pay/`、`web/`、`requirements.txt`、`vendor/wheels/`，共 38 文件）；**不含**参考解、verifier、证据或它们的提交历史。做题时用它，判分时由客户侧独立 verifier 覆盖。
 - **初始 workspace**：仓库根目录（git 分支 `main` 的基线代码）——可运行的 Django 5.1.15 + DRF 3.16.1 + PostgreSQL 17.6 账单对账台 v1：7 个模型、初始迁移、10 个 API 端点、确定性 `seed_demo`（6 商户 / 90 任务 / 120000 明细 / 120607 本地订单 / 1500 差错）、本地渠道桩 `mock_pay`（HMAC 签名、重放保护、故障注入）、演示前端 `web/src/app.js`。
 - **参考解**：分支 `solution`（`solution/fix.patch`）—— `(merchant, bill_date)` 与 `(task, channel_order_no)` 两个唯一约束 + 先查后插/冲突回读；下载到临时文件后用 `gzip` 逐块解压、逐行解析并计算明文 MD5；`tracemalloc` 计量峰值；MD5/笔数/坏行统一事务回滚；导入事务内联差错比对；`sync` 按 429/5xx 分类重试与死信；`select_related` 消除 N+1。
 - **另一套正确实现**：分支 `alt-ref`（`alt/fix.patch`）—— 申请幂等改为唯一约束插入优先、流式解析改为行迭代器，接口行为与参考解等价，用于证明 verifier 不绑定单一实现。

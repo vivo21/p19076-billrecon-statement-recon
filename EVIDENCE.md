@@ -30,8 +30,8 @@
 | D2 [high] 并发重复导入含 paid 台账的账单时 Discrepancy 翻倍，违反 C9 | 两条参考解为 `Discrepancy` 增加 `(merchant, bill_date, kind, channel_order_no, local_order_no)` 唯一约束（`models.py` + `migrations/0003_discrepancy_uniq_bill_order.py`），所有差错 `bulk_create` 改为 `ignore_conflicts=True`；保留导入事务，BillLine 原有唯一约束继续收口明细。 | 新增 `i5`（v-m02 × D 有 paid 台账，两并发 import）断言两响应 200、BillLine=2、Discrepancy 恰 3（over/amount_mismatch/under 各 1）；solution/alt-ref 33/33；基线 i5 失败；evade-2（去掉 BillLine 冲突保护）i2、i5 均失败 |
 | D3 [medium] 幂等 import 响应缺 `total_rows`/`md5`/`count_ok` | 两条参考解的 `reconapp/views.py::_import_response` 幂等分支补 `total_rows`、`md5`、`count_ok`（与首次成功同字段 + `idempotent:true`）；`services.import_task` 成功路径补 `batch.md5 = md5_actual`，确保首次与幂等响应都返回真实明文 MD5。 | 扩展 `i1`：首次与第二次响应均断言 `imported_rows/total_rows/md5/count_ok` 与 `idempotent`；solution/alt-ref 通过，基线 i1 失败 |
 | D4 [medium] verifier 未覆盖 C1–C11 多个明示分支 | verifier 由 26 例扩到 **33 例**：新增 `a6`（D-90 允许、D-91/空串/非法格式/非字符串 422）、`a7`（伪造本机过期 download_url → 409 link_expired + 未下载 + 0 行）、`a8`（无令牌 401、跨商户 404、本人 200）、`f6`（md5 空 + row_count NULL 跳过校验）、`f7`（非法行类型矩阵）、`i5`（有 paid 台账的并发重复导入）、`q4`（kind/status 组合过滤 + X-SQL-Count<=2）；扩展 `i1`（幂等响应字段）、`d4`（429 后 attempts=0）、`q2`（CSV NULL 金额输出空串）。 | 六分支重跑：基线 **21 failed / 12 passed**；solution/alt-ref **33 passed**；evade-1 仅 f4；evade-2 仅 i2、i5；evade-3 仅 f2（原始输出见 §7 与 `evidence/verifier-*.txt`） |
-| D5 [medium] SELF-CHECK/EVIDENCE 覆盖声明不实；versions/clone-check 的 commit 未标注 | 重写本文件、`SELF-CHECK.md` 与任务交接 `selfcheck.md` 的覆盖声明，逐项对应实际 33 例；`evidence/versions.txt` 删除旧 git 行并注明最终 SHA 在 `delivery.json`；`evidence/clone-check.txt` 标注「main HEAD 为克隆时点，最终签发 commit 可能仅多文档/证据/manifest 提交（见 delivery.json）」并在最终分支重跑后重生成。 | 33 例逐项结果、`evidence/verifier-*.txt`、`evidence/clone-check.txt`、`evidence/versions.txt`、最终 `scripts/verify_manifest.py` 结果（见 §8） |
-| D6 [low] `BILLRECON_DB_*` / `BILLRECON_TEST_DB_URL` 覆盖与 harness/mock 实现不一致 | `harness.mts` 统一由 `BILLRECON_TEST_DB_URL`（优先）或 `BILLRECON_DB_*` 构造 `DB_URL`，解析 `DB_NAME/USER/PASSWORD/HOST/PORT`，admin 用同一连接重建目标库，并把 `BILLRECON_DB_*`、`BILLRECON_CHANNEL_BASE`、`BILLRECON_TODAY` 注入 migrate/seed/主服务/渠道桩；`mock_pay/server.py` 的下载 URL 改用 `self.server.server_address[1]`（实际监听端口），`CHANNEL_SECRET` 读取 `BILLRECON_CHANNEL_SECRET` 环境变量。 | 默认配置 33 例验证通过；另以非默认 `BILLRECON_DB_NAME=billrecon_cfg19076`、`BILLRECON_APP_PORT=8235`、`BILLRECON_CHANNEL_PORT=9832` 等运行 33 例，原始输出见 `evidence/config-override.txt`（结论见 §7） |
+| D5 [medium] SELF-CHECK/EVIDENCE 覆盖声明不实；versions/clone-check 的 commit 未标注 | 重写本文件、`SELF-CHECK.md` 与任务交接 `selfcheck.md` 的覆盖声明，逐项对应实际 33 例；`evidence/versions.txt` 删除旧 git 行并注明最终 SHA 在 `delivery.json`；`evidence/clone-check.txt` 标注「main HEAD 为克隆时点，最终签发 commit 可能仅多文档/证据/manifest 提交（见 delivery.json）」并在最终分支重跑后重生成。 | 33 例逐项结果、`evidence/verifier-*.txt`、`evidence/clone-check.txt`、`evidence/versions.txt`、最终 `scripts/verify_manifest.py` 结果（见 §7.4） |
+| D6 [low] `BILLRECON_DB_*` / `BILLRECON_TEST_DB_URL` 覆盖与 harness/mock 实现不一致 | `harness.mts` 统一由 `BILLRECON_TEST_DB_URL`（优先）或 `BILLRECON_DB_*` 构造 `DB_URL`，解析 `DB_NAME/USER/PASSWORD/HOST/PORT`，admin 用同一连接重建目标库，并把 `BILLRECON_DB_*`、`BILLRECON_CHANNEL_BASE`、`BILLRECON_TODAY` 注入 migrate/seed/主服务/渠道桩；`mock_pay/server.py` 的下载 URL 改用 `self.server.server_address[1]`（实际监听端口），`CHANNEL_SECRET` 读取 `BILLRECON_CHANNEL_SECRET` 环境变量。 | 默认配置 33 例验证通过；另以非默认 `BILLRECON_DB_NAME=billrecon_cfg19076`、`BILLRECON_APP_PORT=8235`、`BILLRECON_CHANNEL_PORT=9832` 运行 33 例：**33 passed，197.09s，f4 RSS delta 10.8MB**，harness 输出 `ports 8235/9832 free`、`database billrecon_cfg19076 recreated`，原始输出见 `evidence/config-override.txt` |
 | D7 [low] q1 的 `X-SQL-Count` 是候选自报，verifier 只断言 ≤2 | 未引入额外 PG 统计设施；按审查要求把口径写实：`TASK.md` §2/§3 C11 明确该头由候选按合同上报、判分只断言 `<=2`、不独立核验语句数；README/EVIDENCE/SELF-CHECK 同步删除「独立做正确性校验」的表述。 | TASK/README/EVIDENCE/SELF-CHECK 文本一致；q1/q4 断言数值 `<=2`，不再宣称独立统计 |
 
 ### 2.1 分支与签发
@@ -46,7 +46,7 @@ Merge-base（基线 + verifier 的最后共享提交）是 `12311e28ea9e0586d213
 | `evade-1` | `8fb5625776203f1f6bd6005808a96d77f1d5c344` | 假流式：标 `stream`、整包聚合切行 | 1 failed / 32 passed（f4） |
 | `evade-2` | `8c69c40cbfc570be37629ec979c027575675fb44` | 去掉 BillLine `bulk_create` 的 `ignore_conflicts`（并发重复导入撞唯一约束） | 2 failed / 31 passed（i2、i5） |
 | `evade-3` | `49eb858223900d0b2d7cb558c85edfed11ebd6d0` | 移除 MD5 比对闸门（仍计算并写入 batch.md5） | 1 failed / 32 passed（f2） |
-| `solver` | 以最终重建后的 orphan 分支为准（见 delivery.json `branch_shas.solver`） | 解题者工作区：TASK.md + 初始工程（38 文件），无参考解/verifier/证据历史 | 不适用（独立 verifier 判分） |
+| `solver` | `11ccd6d07a9dca8643cf63969823a064c48b65a0` | 解题者工作区：TASK.md + 初始工程（38 文件），无参考解/verifier/证据历史 | 不适用（独立 verifier 判分） |
 
 共享资产树哈希（六分支逐一 `git rev-parse <branch>:<path>`，2026-12-29 实测）：`verifier/` = `87a23b066b4b9ff2eb4f8f3ee73c0025794dc150`、`mock_pay/` = `0ae2082e58a66d7a479012309a5ff303bdc6affb`、`seed_demo.py` = `31b4ae7af971907c97007ad357832fcddb376f37`、`run.sh` = `5de43940de77e3290ca871483fa001355f26c151`（五实现分支与 main 的 `reconapp` 业务实现不同是设计使然）。
 
@@ -170,6 +170,8 @@ Test Files  4 failed | 1 passed (5)
 
 完整原始输出与逐例耗时、f4 RSS 行见 `evidence/verifier-<branch>.txt` 与 `evidence/clone-check.txt`。
 
+最终全新克隆实测（2026-12-29）：main 78.98s / f4 RSS 增量 668.3MB；solution 194.14s / 10.0MB；alt-ref 210.35s / 9.3MB；evade-1 209.57s / 169.0MB；evade-2 214.48s / 10.3MB；evade-3 209.74s / 10.3MB。RSS 为 f4 进程树峰值增量（阈值 100MB）。
+
 ### 7.2 六分支全新空目录克隆
 
 每个分支独立执行 `git clone --no-hardlinks --single-branch --branch <branch>` 到全新空目录，`run.sh` 自建 venv（离线 wheels）并 `npm ci`，再跑 33 例；原始日志在 `evidence/verifier-<branch>.txt`，克隆命令/HEAD/退出码汇总在 `evidence/clone-check.txt`。克隆时点 main HEAD 与最终签发 commit 可能仅差文档/证据/manifest 提交（已在 clone-check.txt 标注；最终 SHA 见 delivery.json）。
@@ -180,7 +182,7 @@ Test Files  4 failed | 1 passed (5)
 
 ### 7.4 MANIFEST
 
-`scripts/make_manifest.py` 生成、`scripts/verify_manifest.py` 复核；签发树逐文件 SHA-256 与当前工作树一致（`checked=N bad=0`，最终数值见任务交接 `selfcheck.md`）。清单不含自身。
+`scripts/make_manifest.py` 生成、`scripts/verify_manifest.py` 复核；签发树逐文件 SHA-256 与当前工作树一致（`checked=76 bad=0`；清单含 76 个条目，不含自身）。清单不含自身。
 
 ## 8. 交付物逐项对照（工单【每题须含】+ 合规）
 
